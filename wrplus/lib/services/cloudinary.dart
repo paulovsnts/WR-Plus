@@ -2,10 +2,11 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class CloudinaryService {
-  final String cloudName = "dkza92uj6"; 
-  final String uploadPreset = "ml_default"; 
+  final String cloudName = dotenv.env['CLOUDINARY_CLOUD_NAME'] ?? '';
+  final String uploadPreset = dotenv.env['CLOUDINARY_PRESET'] ?? ''; 
 
   Future<String?> uploadImage(XFile imageFile) async {
     // URL da API
