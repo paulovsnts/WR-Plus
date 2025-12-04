@@ -6,6 +6,7 @@ import 'package:mask_text_input_formatter/mask_text_input_formatter.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'dart:convert';
+import 'configuracoes.dart';
 import '../services/cloudinary.dart';
 
 class CadastroScreen extends StatefulWidget {
@@ -172,10 +173,22 @@ class _CadastroScreenState extends State<CadastroScreen> {
   Future<void> _fazerUploadFoto() async {
     final ImagePicker picker = ImagePicker();
     final XFile? image = await picker.pickImage(source: ImageSource.gallery);
+    
     if (image != null) {
       setState(() => _isLoading = true);
-      String? url = await _cloudinary.uploadImage(image);
-      setState(() { _fotoUrl = url; _isLoading = false; });
+      
+      Uint8List bytes = await image.readAsBytes();
+
+      String? url = await _cloudinary.uploadFile(
+        bytes, 
+        image.name, 
+        resourceType: 'image' 
+      );
+
+      setState(() {
+        _fotoUrl = url;
+        _isLoading = false;
+      });
     }
   }
 

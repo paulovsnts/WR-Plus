@@ -46,3 +46,4 @@ app.*.map.json
 
 # Segredos e chaves
 .env
+assets/env

@@ -1,19 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'firebase_options.dart'; 
-import 'screens/cadastro.dart';
+import 'package:firebase_auth/firebase_auth.dart'; 
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'firebase_options.dart';
 import 'screens/lista_matriculas.dart';
+import 'screens/login.dart'; 
+import 'screens/dashboard.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  
-  await dotenv.load(fileName: ".env");
-
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
-
+  await dotenv.load(fileName: "assets/env");
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   runApp(WRPlusApp());
 }
 
@@ -24,30 +21,32 @@ class WRPlusApp extends StatelessWidget {
       title: 'WR+ Gestão',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        // Cores extraídas do seu design
-        scaffoldBackgroundColor: Color(0xFF1E40AF), // Azul Royal Fundo
+        scaffoldBackgroundColor: Colors.grey[50],
         primaryColor: Color(0xFF1E40AF),
-        
-        colorScheme: ColorScheme.fromSwatch().copyWith(
-          secondary: Color(0xFFFF6D00), // Laranja Botões
-        ),
-        
-        // Estilo padrão dos Inputs (Campos de texto)
+        colorScheme: ColorScheme.fromSwatch().copyWith(secondary: Color(0xFFFF6D00)),
         inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: Colors.white,
-          contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-            borderSide: BorderSide(color: Colors.grey.shade300),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-            borderSide: BorderSide(color: Colors.grey.shade300),
-          ),
+          filled: true, fillColor: Colors.white,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
         ),
       ),
-      home: ListaMatriculasScreen(),
+      
+      home: StreamBuilder<User?>(
+        stream: FirebaseAuth.instance.authStateChanges(), // Escuta mudanças no login
+        builder: (context, snapshot) {
+          // Se estiver carregando, mostra tela preta ou loading
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return Center(child: CircularProgressIndicator());
+          }
+          
+          // Se tem usuário (snapshot.hasData), vai pra Lista
+          if (snapshot.hasData) {
+            return DashboardScreen();
+          }
+          
+          // Se não tem usuário, vai pro Login
+          return LoginScreen();
+        },
+      ),
     );
   }
 }

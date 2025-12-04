@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'cadastro.dart';
 import 'detalhes_matricula.dart';
+import 'configuracoes.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class ListaMatriculasScreen extends StatelessWidget {
   

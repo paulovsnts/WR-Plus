@@ -1,36 +1,93 @@
 import 'package:flutter/material.dart';
-import '../services/gerador_ficha.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../services/gerador_ficha.dart'; 
+import '../services/cloudinary.dart';
 
-class DetalhesMatriculaScreen extends StatelessWidget {
+class DetalhesMatriculaScreen extends StatefulWidget {
   final Map<String, dynamic> dados;
   final String docId;
 
   DetalhesMatriculaScreen({required this.dados, required this.docId});
 
   @override
+  _DetalhesMatriculaScreenState createState() => _DetalhesMatriculaScreenState();
+}
+
+class _DetalhesMatriculaScreenState extends State<DetalhesMatriculaScreen> {
+  late Map<String, dynamic> dadosAtuais;
+  bool _uploadingContrato = false;
+  final CloudinaryService _cloudinary = CloudinaryService();
+
+  @override
+  void initState() {
+    super.initState();
+    dadosAtuais = widget.dados;
+  }
+
+  // Baixa o template global (Word)
+  Future<void> _baixarModeloContrato() async {
+    try {
+      var doc = await FirebaseFirestore.instance.collection('configuracoes').doc('geral').get();
+      if (doc.exists && doc.data()!.containsKey('modelo_contrato')) {
+        String url = doc['modelo_contrato']['url'];
+        await launchUrl(Uri.parse(url));
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Nenhum modelo de contrato configurado!")));
+      }
+    } catch (e) {
+      print(e);
+    }
+  }
+
+  // Sobe o contrato assinado deste aluno (PDF)
+  Future<void> _uploadContratoAssinado() async {
+    FilePickerResult? result = await FilePicker.platform.pickFiles(
+      type: FileType.custom, allowedExtensions: ['pdf'], withData: true
+    );
+
+    if (result != null) {
+      setState(() => _uploadingContrato = true);
+      PlatformFile file = result.files.first;
+      
+      String? url = await _cloudinary.uploadFile(file.bytes!, file.name, resourceType: 'raw');
+
+      if (url != null) {
+        await FirebaseFirestore.instance.collection('alunos').doc(widget.docId).update({
+          'contrato_assinado': {'url': url, 'nome': file.name, 'data': DateTime.now().toIso8601String()}
+        });
+
+        setState(() {
+          dadosAtuais['contrato_assinado'] = {'url': url, 'nome': file.name};
+          _uploadingContrato = false;
+        });
+        
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Contrato anexado com sucesso!"), backgroundColor: Colors.green));
+      } else {
+        setState(() => _uploadingContrato = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Erro ao enviar PDF."), backgroundColor: Colors.red));
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    var aluno = dados['aluno'] ?? {};
-    var filiacao = dados['filiacao'] ?? {}; // Novo
-    var resp = dados['responsavel'] ?? {};
-    var end = dados['endereco'] ?? {};
-    var curso = dados['curso'] ?? {};
+    var aluno = dadosAtuais['aluno'] ?? {};
+    var filiacao = dadosAtuais['filiacao'] ?? {};
+    var resp = dadosAtuais['responsavel'] ?? {};
+    var end = dadosAtuais['endereco'] ?? {};
+    var curso = dadosAtuais['curso'] ?? {};
+    var contrato = dadosAtuais['contrato_assinado'];
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Color(0xFF1E40AF),
-        title: Text("Detalhes do Aluno", style: TextStyle(color: Colors.white)),
-        leading: BackButton(color: Colors.white),
-      ),
-
-      // --- BOTÃO DE IMPRIMIR FICHA ---
+      appBar: AppBar(title: Text("Detalhes do Aluno"), backgroundColor: Color(0xFF1E40AF)),
+      
       floatingActionButton: FloatingActionButton.extended(
-      onPressed: () {
-        GeradorFicha.gerarPDF(dados);
-      },
-      backgroundColor: Colors.blue[800], 
-      icon: Icon(Icons.print, color: Colors.white),
-      label: Text("Imprimir Ficha", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-    ),
+        onPressed: () => GeradorFicha.gerarPDF(dadosAtuais),
+        backgroundColor: Colors.blue[800],
+        icon: Icon(Icons.print, color: Colors.white), label: Text("Ficha Cadastral", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+      ),
 
       body: Center(
         child: ConstrainedBox(
@@ -40,82 +97,85 @@ class DetalhesMatriculaScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 100, height: 120,
-                      decoration: BoxDecoration(color: Colors.grey[200], borderRadius: BorderRadius.circular(12), image: (aluno['foto_url'] != null && aluno['foto_url'] != '') ? DecorationImage(image: NetworkImage(aluno['foto_url']), fit: BoxFit.cover) : null),
-                      child: (aluno['foto_url'] == '' || aluno['foto_url'] == null) ? Icon(Icons.person, size: 50) : null,
-                    ),
-                    SizedBox(width: 20),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(aluno['nome'] ?? "Nome não informado", style: TextStyle(color: Colors.black87, fontSize: 28, fontWeight: FontWeight.bold)),
-                        Text("Matrícula ID: $docId", style: TextStyle(color: Colors.grey)),
-                        SizedBox(height: 5),
-                        Chip(label: Text(dados['status'] ?? "Ativo"), backgroundColor: (dados['status'] == 'Ativo' ? Colors.greenAccent : Colors.grey[300]))
-                      ],
-                    )
-                  ],
-                ),
+                _buildHeader(aluno),
+                
                 SizedBox(height: 30),
 
+                // DOCUMENTAÇÃO
+                _buildSectionCard("Documentação Jurídica", Icons.folder_shared, Column(
+                  children: [
+                    ListTile(
+                      leading: Icon(Icons.description, color: Colors.blue),
+                      title: Text("Modelo de Contrato (Word)"),
+                      subtitle: Text("Baixe para editar e imprimir"),
+                      trailing: OutlinedButton.icon(
+                        icon: Icon(Icons.download), label: Text("Baixar Modelo"),
+                        onPressed: _baixarModeloContrato,
+                      ),
+                    ),
+                    Divider(),
+                    ListTile(
+                      leading: Icon(Icons.picture_as_pdf, color: contrato != null ? Colors.green : Colors.grey),
+                      title: Text("Contrato Assinado (PDF)"),
+                      subtitle: Text(contrato != null ? "Enviado: ${contrato['nome']}" : "Pendente de envio"),
+                      trailing: _uploadingContrato 
+                        ? CircularProgressIndicator()
+                        : ElevatedButton.icon(
+                            icon: Icon(contrato != null ? Icons.visibility : Icons.upload),
+                            label: Text(contrato != null ? "Ver Contrato" : "Anexar PDF"),
+                            style: ElevatedButton.styleFrom(backgroundColor: contrato != null ? Colors.green : Colors.orange),
+                            onPressed: () {
+                              if (contrato != null) {
+                                launchUrl(Uri.parse(contrato['url']));
+                              } else {
+                                _uploadContratoAssinado();
+                              }
+                            },
+                          ),
+                    ),
+                  ],
+                )),
+
+                SizedBox(height: 20),
+                
                 _buildDetailCard("Informações Pessoais", [
+                  _infoRow("Nome", aluno['nome']), 
                   _infoRow("Nascimento", aluno['nascimento']),
                   _infoRow("Idade", aluno['idade']),
                   _infoRow("Sexo", aluno['sexo']),
-                  _infoRow("Escola Origem", aluno['escola']),
+                  _infoRow("Escola", aluno['escola']),
                   _infoRow("Série", aluno['serie']),
                   _infoRow("Período", aluno['periodo']),
                 ]),
-
+                
                 SizedBox(height: 15),
-
-                // NOVO CARD DE FILIAÇÃO
-                _buildDetailCard("Filiação", [
-                  Text("Mãe", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue)),
-                  _infoRow("Nome", filiacao['mae_nome']),
-                  _infoRow("Profissão", filiacao['mae_prof']),
-                  _infoRow("Tel", filiacao['mae_tel']),
-                  Divider(),
-                  Text("Pai", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue)),
-                  _infoRow("Nome", filiacao['pai_nome']),
-                  _infoRow("Profissão", filiacao['pai_prof']),
-                  _infoRow("Tel", filiacao['pai_tel']),
-                ]),
-
+                _buildDetailCard("Filiação", [_infoRow("Mãe", filiacao['mae_nome']), _infoRow("Pai", filiacao['pai_nome'])]),
+                
                 SizedBox(height: 15),
-
-                _buildDetailCard("Responsável Financeiro", [
-                  _infoRow("Nome", resp['nome']),
-                  _infoRow("CPF", resp['cpf']),
-                  _infoRow("RG", resp['rg']),
-                ]),
-
+                _buildDetailCard("Responsável", [_infoRow("Nome", resp['nome']), _infoRow("CPF", resp['cpf']), _infoRow("Tel", resp['rg'])]), // RG usado como Tel temporariamente ou ajustar se tiver campo tel
+                
                 SizedBox(height: 15),
-
                 _buildDetailCard("Endereço", [
-                  _infoRow("CEP", end['cep']),
-                  _infoRow("Logradouro", end['logradouro']),
-                  _infoRow("Bairro", end['bairro']),
+                  _infoRow("Logradouro", "${end['logradouro']}, ${end['bairro']}"),
                   _infoRow("Cidade/UF", "${end['cidade']} - ${end['uf']}"),
+                  _infoRow("CEP", end['cep']),
                 ]),
 
-                 SizedBox(height: 15),
-
+                SizedBox(height: 15),
+                
+                // --- CORREÇÃO AQUI: CARD COMPLETO DO CURSO ---
                 _buildDetailCard("Curso Contratado", [
-                  _infoRow("Dias", (curso['dias'] as List?)?.join(", ") ?? "Nenhum"),
+                  _infoRow("Dias", (curso['dias'] is List) ? (curso['dias'] as List).join(", ") : "Não informado"),
                   _infoRow("Horário", curso['horario']),
                   _infoRow("Duração", curso['duracao']),
                   _infoRow("Mensalidade", curso['valor']),
                 ]),
+                // ---------------------------------------------
 
                 SizedBox(height: 15),
-
-                _buildDetailCard("Observações", [
-                  Text(dados['observacoes'] ?? "Nenhuma observação.", style: TextStyle(fontSize: 16))
-                ]),
+                _buildDetailCard("Observações", [Text(dadosAtuais['observacoes'] ?? "Nenhuma observação.", style: TextStyle(fontSize: 16))]),
+                
+                SizedBox(height: 80),
               ],
             ),
           ),
@@ -124,24 +184,39 @@ class DetalhesMatriculaScreen extends StatelessWidget {
     );
   }
 
+  Widget _buildHeader(Map aluno) {
+    return Row(children: [
+       Container(
+          width: 80, height: 100,
+          decoration: BoxDecoration(color: Colors.grey[200], borderRadius: BorderRadius.circular(12), image: (aluno['foto_url'] != null && aluno['foto_url'] != '') ? DecorationImage(image: NetworkImage(aluno['foto_url']), fit: BoxFit.cover) : null),
+          child: (aluno['foto_url'] == '' || aluno['foto_url'] == null) ? Icon(Icons.person) : null,
+       ),
+       SizedBox(width: 20),
+       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+         Text(aluno['nome'] ?? "-", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+         Text("Matrícula Ativa", style: TextStyle(color: Colors.green))
+       ])
+    ]);
+  }
+
   Widget _buildDetailCard(String title, List<Widget> children) {
     return Container(
-      padding: EdgeInsets.all(20),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 5)]),
+      padding: EdgeInsets.all(20), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 5)]),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold, fontSize: 18)), Divider(), ...children]),
+    );
+  }
+
+  Widget _buildSectionCard(String title, IconData icon, Widget child) {
+    return Container(
+      padding: EdgeInsets.all(20), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 5)]),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: TextStyle(color: Colors.orange, fontSize: 20, fontWeight: FontWeight.bold)),
-        Divider(), SizedBox(height: 10), ...children
+        Row(children: [Icon(icon, color: Colors.blue), SizedBox(width: 10), Text(title, style: TextStyle(color: Colors.blue[900], fontWeight: FontWeight.bold, fontSize: 18))]), 
+        Divider(), child
       ]),
     );
   }
 
   Widget _infoRow(String label, String? value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8.0),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SizedBox(width: 120, child: Text("$label:", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey[700]))),
-        Expanded(child: Text(value ?? "-", style: TextStyle(fontSize: 16))),
-      ]),
-    );
+    return Padding(padding: const EdgeInsets.only(bottom: 5), child: Row(children: [SizedBox(width: 120, child: Text("$label:", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey[700]))), Expanded(child: Text(value ?? "-", style: TextStyle(fontSize: 16)))]));
   }
 }
