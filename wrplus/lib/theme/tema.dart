@@ -62,5 +62,7 @@ ThemeData temaWrPlus() {
       focusedErrorBorder: borda(Cores.perigo, 2),
     ),
     dividerTheme: const DividerThemeData(color: Cores.borda),
+    dialogTheme: const DialogThemeData(backgroundColor: Colors.white),
+    popupMenuTheme: const PopupMenuThemeData(color: Colors.white),
   );
 }

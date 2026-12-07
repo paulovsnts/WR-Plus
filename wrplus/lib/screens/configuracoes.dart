@@ -4,6 +4,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:url_launcher/url_launcher.dart'; // Para baixar
 import '../services/cloudinary.dart';
 import '../widgets/cabecalho.dart';
+import '../widgets/cartao_backup.dart';
+import '../widgets/cartao_escolas.dart';
 
 class ConfiguracoesScreen extends StatefulWidget {
   @override
@@ -135,7 +137,17 @@ class _ConfiguracoesScreenState extends State<ConfiguracoesScreen> {
                       ))
                     ],
                   ),
-                )
+                ),
+
+                SizedBox(height: 24),
+                Text("Escolas", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                SizedBox(height: 20),
+                CartaoEscolas(),
+
+                SizedBox(height: 24),
+                Text("Segurança dos Dados", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                SizedBox(height: 20),
+                CartaoBackup(),
               ],
             ),
           ),

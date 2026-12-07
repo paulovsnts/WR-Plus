@@ -7,15 +7,21 @@ import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'dart:convert';
 import '../services/cloudinary.dart';
+import 'package:file_picker/file_picker.dart';
 import '../models/opcoes_escolares.dart';
+import '../models/escolas.dart';
+import '../services/escolas.dart';
+import '../services/matriculas.dart';
+import '../widgets/selecionar_aluno.dart';
 import '../theme/tema.dart';
 import '../widgets/cabecalho.dart';
 
 class CadastroScreen extends StatefulWidget {
   final String? docId;
   final Map<String, dynamic>? dadosEdicao;
+  final int? anoLetivo; // usado só em matrículas novas
 
-  CadastroScreen({this.docId, this.dadosEdicao});
+  CadastroScreen({this.docId, this.dadosEdicao, this.anoLetivo});
 
   @override
   _CadastroScreenState createState() => _CadastroScreenState();
@@ -61,6 +67,13 @@ class _CadastroScreenState extends State<CadastroScreen> {
   String? _serieSelecionada;
   String? _erroNome;
   String? _erroResponsavel;
+  Matricula? _origem; // matrícula anterior, quando é rematrícula
+  late final _escolasAdicionadas = observarEscolasAdicionadas();
+  List<String> _adicionadas = const [];
+  Map<String, dynamic>? _contrato;
+  bool _enviandoContrato = false;
+
+  int get _ano => widget.dadosEdicao != null ? anoLetivoDe(widget.dadosEdicao!) : (widget.anoLetivo ?? anoLetivoPadrao());
 
   final List<String> _seriesEscolares = seriesEscolares;
 
@@ -118,7 +131,47 @@ class _CadastroScreenState extends State<CadastroScreen> {
   }
 
   void _carregarDadosParaEdicao() {
-    var d = widget.dadosEdicao!;
+    _contrato = widget.dadosEdicao!['contrato_assinado'] == null ? null : Map<String, dynamic>.from(widget.dadosEdicao!['contrato_assinado']);
+    _preencher(widget.dadosEdicao!);
+  }
+
+  Future<void> _carregarAlunoAnterior() async {
+    final escolhido = await showDialog<Matricula>(context: context, builder: (_) => SelecionarAluno(ano: _ano));
+    if (escolhido == null || !mounted) return;
+    if (!await confirmarSaida(context)) return;
+
+    setState(() {
+      _origem = escolhido;
+      _erroNome = null;
+      _erroResponsavel = null;
+      _preencher(escolhido.dados);
+      _serieSelecionada = proximaSerie(escolhido.aluno['serie']);
+    });
+    _calcularIdade(_dataNascController.text);
+    formularioAlterado = true;
+  }
+
+  Future<void> _anexarContrato() async {
+    final result = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['pdf'], withData: true);
+    if (result == null) return;
+
+    setState(() => _enviandoContrato = true);
+    final arquivo = result.files.first;
+    final url = await _cloudinary.uploadFile(arquivo.bytes!, arquivo.name, resourceType: 'raw');
+    if (!mounted) return;
+
+    setState(() {
+      _enviandoContrato = false;
+      if (url != null) _contrato = {'url': url, 'nome': arquivo.name, 'data': DateTime.now().toIso8601String()};
+    });
+    if (url != null) {
+      formularioAlterado = true;
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Erro ao enviar PDF."), backgroundColor: Colors.red));
+    }
+  }
+
+  void _preencher(Map<String, dynamic> d) {
     var aluno = d['aluno'] ?? {};
     var filiacao = d['filiacao'] ?? {}; // Novo
     var resp = d['responsavel'] ?? {};
@@ -129,7 +182,7 @@ class _CadastroScreenState extends State<CadastroScreen> {
     _dataNascController.text = aluno['nascimento'] ?? '';
     _idadeController.text = aluno['idade'] ?? '';
     _sexoSelecionado = aluno['sexo'] ?? 'Masculino';
-    _escolaController.text = aluno['escola'] ?? '';
+    _escolaController.text = nomeOficialEscola(aluno['escola'] ?? '');
     _serieSelecionada = _seriesEscolares.contains(aluno['serie']) ? aluno['serie'] : null;
     _periodoSelecionado = aluno['periodo'] ?? 'Manhã';
     _fotoUrl = aluno['foto_url'];
@@ -152,6 +205,7 @@ class _CadastroScreenState extends State<CadastroScreen> {
     _cidadeController.text = end['cidade'] ?? '';
     _ufController.text = end['uf'] ?? '';
 
+    _diasReforco.updateAll((dia, marcado) => false);
     if (curso['dias'] != null) {
       for (var dia in curso['dias']) {
         if (_diasReforco.containsKey(dia)) _diasReforco[dia] = true;
@@ -246,7 +300,7 @@ class _CadastroScreenState extends State<CadastroScreen> {
           'nascimento': _dataNascController.text,
           'idade': _idadeController.text,
           'sexo': _sexoSelecionado,
-          'escola': _escolaController.text,
+          'escola': nomeOficialEscola(_escolaController.text, _adicionadas),
           'serie': _serieSelecionada,
           'periodo': _periodoSelecionado,
           'foto_url': _fotoUrl ?? '',
@@ -278,6 +332,10 @@ class _CadastroScreenState extends State<CadastroScreen> {
           'valor': _valorController.text,
         },
         'observacoes': _obsController.text,
+        'ano_letivo': _ano,
+        if (_contrato != null) 'contrato_assinado': _contrato,
+        if (_origem != null) 'aluno_id': _origem!.alunoId,
+        if (_origem != null) 'matricula_anterior_id': _origem!.id,
       };
 
       if (widget.docId == null) {
@@ -303,7 +361,7 @@ class _CadastroScreenState extends State<CadastroScreen> {
   @override
   Widget build(BuildContext context) {
     final novo = widget.docId == null;
-    final tituloTela = novo ? "Nova Matrícula" : "Editar Matrícula";
+    final tituloTela = novo ? "Nova Matrícula $_ano" : "Editar Matrícula $_ano";
     final nomeAluno = widget.dadosEdicao?['aluno']?['nome']?.toString();
 
     return PopScope(
@@ -324,7 +382,7 @@ class _CadastroScreenState extends State<CadastroScreen> {
               OutlinedButton(onPressed: () => Navigator.maybePop(context), child: const Text("Cancelar")),
               const SizedBox(width: 12),
               FilledButton.icon(
-                onPressed: _isLoading ? null : _salvarMatricula,
+                onPressed: _isLoading || _enviandoContrato ? null : _salvarMatricula,
                 icon: const Icon(Icons.save),
                 label: Text(novo ? "Salvar Matrícula" : "Atualizar Dados"),
               ),
@@ -347,6 +405,21 @@ class _CadastroScreenState extends State<CadastroScreen> {
                   const Text("* campos obrigatórios", style: TextStyle(color: Cores.textoSuave, fontSize: 12)),
                   const SizedBox(height: 16),
 
+                  if (novo && _ano > primeiroAnoLetivo) ...[
+                    _buildSectionCard("Rematrícula", Icons.autorenew, Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(_origem == null
+                          ? "Aluno de ${_ano - 1}? Carregue os dados e ajuste o que mudou antes de salvar."
+                          : "Dados de ${_origem!.nome} copiados de ${_ano - 1}. Série anterior: ${_origem!.aluno['serie'] ?? '-'}. Confira a série e o valor."),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _carregarAlunoAnterior,
+                        icon: const Icon(Icons.person_search),
+                        label: Text("Carregar aluno de ${_ano - 1}"),
+                      ),
+                    ])),
+                    const SizedBox(height: 20),
+                  ],
+
                   // CARD 1: DADOS ALUNO
                   _buildSectionCard("Dados do Aluno", Icons.person_outline, Column(children: [
                     _linha([
@@ -359,7 +432,7 @@ class _CadastroScreenState extends State<CadastroScreen> {
                     _linha([
                       (1, _buildInput("Idade", _idadeController, readOnly: true)),
                       (1, _buildDropdown("Sexo", ["Masculino", "Feminino"], _sexoSelecionado, (v) => _alterar(() => _sexoSelecionado = v!))),
-                      (2, _buildInput("Escola onde estuda", _escolaController)),
+                      (2, _buildEscola()),
                     ]),
                     const SizedBox(height: 20),
                     _linha([
@@ -436,6 +509,19 @@ class _CadastroScreenState extends State<CadastroScreen> {
                   ])),
 
                   const SizedBox(height: 20),
+                  _buildSectionCard("Contrato $_ano (PDF)", Icons.picture_as_pdf, Row(children: [
+                    Expanded(child: Text(_contrato == null ? "Pendente de envio" : "Anexado: ${_contrato!['nome']}")),
+                    const SizedBox(width: 12),
+                    _enviandoContrato
+                        ? const CircularProgressIndicator()
+                        : OutlinedButton.icon(
+                            onPressed: _anexarContrato,
+                            icon: const Icon(Icons.upload_file),
+                            label: Text(_contrato == null ? "Anexar PDF" : "Substituir"),
+                          ),
+                  ])),
+
+                  const SizedBox(height: 20),
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(20),
@@ -448,6 +534,21 @@ class _CadastroScreenState extends State<CadastroScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildEscola() {
+    return StreamBuilder<List<String>>(
+      stream: _escolasAdicionadas,
+      builder: (context, snapshot) {
+        _adicionadas = snapshot.data ?? const [];
+        final opcoes = escolasDisponiveis(_adicionadas);
+        final atual = nomeOficialEscola(_escolaController.text, _adicionadas);
+        // Um nome antigo fora da lista continua visível, para não ser perdido
+        if (atual.isNotEmpty && !opcoes.contains(atual)) opcoes.add(atual);
+
+        return _buildDropdown("Escola onde estuda", ["", ...opcoes], atual, (v) => setState(() => _escolaController.text = v ?? ""));
+      },
     );
   }
 
@@ -506,7 +607,9 @@ class _CadastroScreenState extends State<CadastroScreen> {
       Text(label, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.grey[700])),
       SizedBox(height: 5),
       DropdownButtonFormField<String>(
-        value: value, isExpanded: true, menuMaxHeight: 300, items: items.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: onChanged,
+        // A chave recria o campo quando o valor é preenchido por código
+        key: ValueKey("$label|$value"),
+        value: value, isExpanded: true, menuMaxHeight: 300, items: items.map((e) => DropdownMenuItem(value: e, child: Text(e.isEmpty ? "Não informada" : e, overflow: TextOverflow.ellipsis))).toList(), onChanged: onChanged,
         decoration: InputDecoration(contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 15))
       )
     ]);

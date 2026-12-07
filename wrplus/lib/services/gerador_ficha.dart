@@ -4,6 +4,7 @@ import 'package:printing/printing.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import '../widgets/marca.dart';
+import 'matriculas.dart';
 
 class GeradorFicha {
   
@@ -46,7 +47,7 @@ class GeradorFicha {
                   pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.end,
                     children: [
-                      pw.Text("FICHA DE MATRÍCULA", style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
+                      pw.Text("FICHA DE MATRÍCULA ${anoLetivoDe(dados)}", style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
                       pw.Text("Emissão: $dataHoje", style: pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
                     ]
                   )

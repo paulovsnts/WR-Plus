@@ -35,6 +35,7 @@ class _EstruturaState extends State<Estrutura> {
   late Secao _secao = widget.secaoInicial;
   var _navegador = GlobalKey<NavigatorState>();
   bool? _recolhidoPeloUsuario;
+  int? _anoMatriculas;
 
   @override
   void initState() {
@@ -42,9 +43,10 @@ class _EstruturaState extends State<Estrutura> {
     exibirFaturamento.value = false;
   }
 
-  Future<void> _abrir(Secao secao) async {
+  Future<void> _abrir(Secao secao, {int? ano}) async {
     if (!await confirmarSaida(context)) return;
     setState(() {
+      _anoMatriculas = ano;
       _secao = secao;
       _navegador = GlobalKey<NavigatorState>();
     });
@@ -55,8 +57,8 @@ class _EstruturaState extends State<Estrutura> {
   }
 
   Widget _pagina() => switch (_secao) {
-        Secao.inicio => TelaInicio(abrirMatriculas: () => _abrir(Secao.matriculas)),
-        Secao.matriculas => ListaMatriculasScreen(),
+        Secao.inicio => TelaInicio(abrirMatriculas: (ano) => _abrir(Secao.matriculas, ano: ano)),
+        Secao.matriculas => ListaMatriculasScreen(anoInicial: _anoMatriculas),
         Secao.financeiro => const TelaFinanceiro(),
         Secao.configuracoes => ConfiguracoesScreen(),
       };

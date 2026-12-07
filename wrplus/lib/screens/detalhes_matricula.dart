@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/gerador_ficha.dart'; 
 import '../services/cloudinary.dart';
+import '../services/matriculas.dart';
 import '../theme/tema.dart';
 import '../widgets/cabecalho.dart';
 
@@ -97,7 +98,7 @@ class _DetalhesMatriculaScreenState extends State<DetalhesMatriculaScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Cabecalho(titulo: "Detalhes do Aluno", trilha: [nomeSecaoAtual, if (aluno['nome'] != null) aluno['nome']]),
+                Cabecalho(titulo: "Matrícula ${anoLetivoDe(dadosAtuais)}", trilha: [nomeSecaoAtual, if (aluno['nome'] != null) aluno['nome']]),
                 SizedBox(height: 20),
                 _buildHeader(aluno),
                 
@@ -118,7 +119,7 @@ class _DetalhesMatriculaScreenState extends State<DetalhesMatriculaScreen> {
                     Divider(),
                     ListTile(
                       leading: Icon(Icons.picture_as_pdf, color: contrato != null ? Colors.green : Colors.grey),
-                      title: Text("Contrato Assinado (PDF)"),
+                      title: Text("Contrato Assinado ${anoLetivoDe(dadosAtuais)} (PDF)"),
                       subtitle: Text(contrato != null ? "Enviado: ${contrato['nome']}" : "Pendente de envio"),
                       trailing: _uploadingContrato 
                         ? CircularProgressIndicator()
@@ -196,7 +197,7 @@ class _DetalhesMatriculaScreenState extends State<DetalhesMatriculaScreen> {
        SizedBox(width: 20),
        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
          Text(aluno['nome'] ?? "-", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-         Text(dadosAtuais['status'] == 'Inativo' ? "Matrícula Arquivada" : "Matrícula Ativa", style: TextStyle(color: dadosAtuais['status'] == 'Inativo' ? Cores.textoSuave : Cores.sucesso))
+         Text(dadosAtuais['status'] == 'Inativo' ? (dadosAtuais['observacao_status'] ?? "Matrícula Arquivada") : "Matrícula Ativa", style: TextStyle(color: dadosAtuais['status'] == 'Inativo' ? Cores.textoSuave : Cores.sucesso))
        ]))
     ]);
   }

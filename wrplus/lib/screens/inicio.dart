@@ -10,7 +10,7 @@ import 'cadastro.dart';
 class TelaInicio extends StatefulWidget {
   const TelaInicio({super.key, required this.abrirMatriculas});
 
-  final VoidCallback abrirMatriculas;
+  final ValueChanged<int> abrirMatriculas;
 
   @override
   State<TelaInicio> createState() => _TelaInicioState();
@@ -18,6 +18,7 @@ class TelaInicio extends StatefulWidget {
 
 class _TelaInicioState extends State<TelaInicio> {
   late final _matriculas = observarMatriculas();
+  int _ano = anoLetivoPadrao();
 
   @override
   Widget build(BuildContext context) {
@@ -30,11 +31,11 @@ class _TelaInicioState extends State<TelaInicio> {
             Cabecalho(
               titulo: "Visão Geral",
               acoes: [
-                OutlinedButton.icon(onPressed: widget.abrirMatriculas, icon: const Icon(Icons.list_alt), label: const Text("Ver matrículas")),
+                OutlinedButton.icon(onPressed: () => widget.abrirMatriculas(_ano), icon: const Icon(Icons.list_alt), label: const Text("Ver matrículas")),
                 FilledButton.icon(
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CadastroScreen())),
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CadastroScreen(anoLetivo: _ano))),
                   icon: const Icon(Icons.add),
-                  label: const Text("Nova Matrícula"),
+                  label: Text("Nova Matrícula $_ano"),
                 ),
               ],
             ),
@@ -43,16 +44,28 @@ class _TelaInicioState extends State<TelaInicio> {
               stream: _matriculas,
               builder: (context, snapshot) {
                 if (snapshot.hasError) return const ErroCarregamento();
-                final lista = snapshot.data;
+                final lista = snapshot.data?.where((m) => m.anoLetivo == _ano).toList();
                 final ativas = lista?.where((m) => m.ativa).toList();
                 final moeda = NumberFormat.simpleCurrency(locale: "pt_BR");
 
-                return _grade([
+                final seletor = SegmentedButton<int>(
+                  showSelectedIcon: false,
+                  segments: [for (final ano in anosLetivos(snapshot.data ?? const [])) ButtonSegment(value: ano, label: Text("$ano"))],
+                  selected: {_ano},
+                  onSelectionChanged: (selecao) => setState(() => _ano = selecao.first),
+                );
+
+                final indicadores = _grade([
                   _indicador("Alunos Ativos", ativas == null ? null : "${ativas.length}", Icons.people_outline, Cores.azul),
                   _indicador("Arquivados", lista == null ? null : "${lista.length - ativas!.length}", Icons.archive_outlined, Cores.textoSuave),
                   _indicador("Faturamento Mensal", ativas == null ? null : moeda.format(ativas.fold(0.0, (total, m) => total + m.mensalidade)), Icons.attach_money, Cores.sucesso, sigiloso: true),
                   _indicador("Total Cadastros", lista == null ? null : "${lista.length}", Icons.folder_copy_outlined, Cores.laranja),
                 ]);
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [seletor, const SizedBox(height: 16), indicadores],
+                );
               },
             ),
           ],

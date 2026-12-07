@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 import '../models/opcoes_escolares.dart';
+import '../models/escolas.dart';
 import '../services/matriculas.dart';
 import '../theme/tema.dart';
 import '../widgets/cabecalho.dart';
@@ -17,6 +18,10 @@ const _azul = Cores.azul;
 int _porPagina = opcoesPorPagina.first;
 
 class ListaMatriculasScreen extends StatefulWidget {
+  ListaMatriculasScreen({this.anoInicial});
+
+  final int? anoInicial;
+
   @override
   _ListaMatriculasScreenState createState() => _ListaMatriculasScreenState();
 }
@@ -31,6 +36,7 @@ class _ListaMatriculasScreenState extends State<ListaMatriculasScreen> {
   late final _matriculas = observarMatriculas();
   String _statusAba = 'Ativo';
   int _pagina = 0;
+  late int _ano = widget.anoInicial ?? anoLetivoPadrao();
 
   @override
   void dispose() {
@@ -53,7 +59,7 @@ class _ListaMatriculasScreenState extends State<ListaMatriculasScreen> {
           TextButton(onPressed: () => Navigator.pop(ctx), child: Text("Cancelar")),
           TextButton(
             onPressed: () async {
-              await FirebaseFirestore.instance.collection('alunos').doc(docId).update({'status': novoStatus});
+              await alterarStatus(docId, novoStatus);
               Navigator.pop(ctx);
               ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Status alterado para $novoStatus"), backgroundColor: corAcao));
             },
@@ -85,6 +91,50 @@ class _ListaMatriculasScreenState extends State<ListaMatriculasScreen> {
     );
   }
 
+  // --- ANO LETIVO ---
+
+  void _confirmarConclusao(BuildContext context, List<Matricula> matriculas) {
+    if (matriculas.isEmpty) return;
+    final uma = matriculas.length == 1;
+    final alvo = uma ? "a matrícula de ${matriculas.first.nome}" : "as ${matriculas.length} matrículas ativas";
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text("Concluir ano letivo $_ano"),
+        content: Text("Inativar $alvo com a observação \"$motivoConclusao\"?\n\nNenhum registro é excluído.${uma ? '' : ' Antes, baixe um backup em Configurações.'}"),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text("Cancelar")),
+          FilledButton(
+            onPressed: () async {
+              final avisos = ScaffoldMessenger.of(context);
+              Navigator.pop(ctx);
+              try {
+                await concluirAnoLetivo(matriculas);
+                avisos.showSnackBar(SnackBar(content: Text(uma ? "Ano letivo concluído." : "${matriculas.length} matrículas concluídas."), backgroundColor: Cores.sucesso));
+              } catch (e) {
+                avisos.showSnackBar(SnackBar(content: Text("Erro ao concluir: $e"), backgroundColor: Cores.perigo));
+              }
+            },
+            child: Text("Concluir"),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _trocarAno(int ano) {
+    setState(() {
+      _ano = ano;
+      _statusAba = 'Ativo';
+      _pagina = 0;
+      _seriesFiltro.clear();
+      _escolasFiltro.clear();
+      _turnosFiltro.clear();
+      _filtrosAtivos = false;
+    });
+  }
+
   // --- BUSCA E FILTROS ---
 
   void _limparFiltros() {
@@ -97,8 +147,10 @@ class _ListaMatriculasScreenState extends State<ListaMatriculasScreen> {
     });
   }
 
-  // Padroniza o nome da escola para agrupar variações de maiúsculas e espaços
+  // Agrupa variações do mesmo nome nos filtros
   String _normalizarEscola(String nome) {
+    final oficial = nomeOficialEscola(nome);
+    if (Escola.values.any((e) => e.nome == oficial)) return oficial;
     return nome
         .trim()
         .split(RegExp(r'\s+'))
@@ -265,7 +317,9 @@ class _ListaMatriculasScreenState extends State<ListaMatriculasScreen> {
     );
   }
 
-  Widget _buildConteudo(BuildContext context, List<Matricula>? todas) {
+  Widget _buildConteudo(BuildContext context, List<Matricula>? todosOsAnos) {
+    final todas = todosOsAnos?.where((m) => m.anoLetivo == _ano).toList();
+    final aConcluir = todas?.where((m) => m.ativa).toList() ?? <Matricula>[];
     final filtradas = todas == null ? <Matricula>[] : _filtrar(todas);
     final ultimaPagina = filtradas.isEmpty ? 0 : (filtradas.length - 1) ~/ _porPagina;
     if (todas != null && _pagina > ultimaPagina) _pagina = ultimaPagina;
@@ -289,14 +343,28 @@ class _ListaMatriculasScreenState extends State<ListaMatriculasScreen> {
           Cabecalho(
             titulo: "Matrículas",
             acoes: [
+              // Só aparece para anos que já estão no fim ou encerrados
+              if (aConcluir.isNotEmpty && _ano <= DateTime.now().year)
+                OutlinedButton.icon(
+                  onPressed: () => _confirmarConclusao(context, aConcluir),
+                  icon: const Icon(Icons.event_available, size: 18),
+                  label: Text("Concluir ano letivo $_ano"),
+                ),
               FilledButton.icon(
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => CadastroScreen())),
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => CadastroScreen(anoLetivo: _ano))),
                 icon: const Icon(Icons.add, size: 18),
-                label: const Text("Nova Matrícula"),
+                label: Text("Nova Matrícula $_ano"),
               ),
             ],
           ),
           const SizedBox(height: 16),
+          SegmentedButton<int>(
+            showSelectedIcon: false,
+            segments: [for (final ano in anosLetivos(todosOsAnos ?? const [])) ButtonSegment(value: ano, label: Text("Matrículas $ano"))],
+            selected: {_ano},
+            onSelectionChanged: (selecao) => _trocarAno(selecao.first),
+          ),
+          const SizedBox(height: 12),
           _buildBarraBusca(context, todas),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
@@ -449,6 +517,8 @@ class _ListaMatriculasScreenState extends State<ListaMatriculasScreen> {
               Text("${aluno['serie'] ?? '-'} | ${aluno['periodo'] ?? '-'}", style: const TextStyle(color: Cores.textoSuave)),
               const SizedBox(height: 4),
               Text(valor, style: const TextStyle(color: _azul, fontSize: 14, fontWeight: FontWeight.bold)),
+              if (!m.ativa && m.observacaoStatus != null)
+                Text(m.observacaoStatus!, style: const TextStyle(color: Cores.textoSuave, fontSize: 12, fontStyle: FontStyle.italic)),
             ],
           ),
           trailing: Row(
@@ -471,12 +541,14 @@ class _ListaMatriculasScreenState extends State<ListaMatriculasScreen> {
                   if (acao == 'ver') verDetalhes();
                   if (acao == 'editar') editar();
                   if (acao == 'status') _alternarStatus(context, id, m.nome, m.status);
+                  if (acao == 'concluir') _confirmarConclusao(context, [m]);
                   if (acao == 'excluir') _confirmarExclusao(context, id, m.nome.isNotEmpty ? m.nome : "Aluno");
                 },
                 itemBuilder: (_) => [
                   if (estreito) const PopupMenuItem(value: 'ver', child: Text("Ver Detalhes")),
                   if (estreito) const PopupMenuItem(value: 'editar', child: Text("Editar")),
                   PopupMenuItem(value: 'status', child: Text(m.ativa ? "Arquivar" : "Reativar")),
+                  if (m.ativa) const PopupMenuItem(value: 'concluir', child: Text("Concluir ano letivo")),
                   const PopupMenuDivider(),
                   const PopupMenuItem(value: 'excluir', child: Text("Excluir", style: TextStyle(color: Cores.perigo))),
                 ],
