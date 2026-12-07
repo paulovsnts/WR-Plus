@@ -194,6 +194,7 @@ class GeradorFicha {
                     pw.Expanded(child: _campo("Horário:", curso['horario'])),
                     pw.Expanded(child: _campo("Duração:", curso['duracao'])),
                     pw.Expanded(child: _campo("Valor:", curso['valor'])),
+                    pw.Expanded(child: _campo("Vencimento:", curso['dia_vencimento'] == null ? "-" : "Dia ${curso['dia_vencimento']}")),
                   ]
                 )
               ),

@@ -9,8 +9,18 @@ const _novaCategoria = "+ Nova categoria";
 
 String dinheiro(int centavos) => NumberFormat.simpleCurrency(locale: "pt_BR").format(centavos / 100);
 
+int lerCentavos(String texto) => int.tryParse(texto.replaceAll(RegExp('[^0-9]'), '')) ?? 0;
+
+// Converte dd/MM/yyyy, recusando datas como 31/02, que o Dart levaria para março
+DateTime? lerData(String texto) {
+  final partes = texto.split('/');
+  if (partes.length != 3 || texto.length != 10) return null;
+  final data = DateTime.tryParse("${partes[2]}-${partes[1]}-${partes[0]}");
+  return data != null && DateFormat("dd/MM/yyyy").format(data) == texto ? data : null;
+}
+
 // Digita-se só números; os dois últimos são os centavos
-class _FormatadorMoeda extends TextInputFormatter {
+class FormatadorMoeda extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(TextEditingValue antigo, TextEditingValue novo) {
     final digitos = novo.text.replaceAll(RegExp('[^0-9]'), '');
@@ -52,17 +62,9 @@ class _FormularioLancamentoState extends State<FormularioLancamento> {
     super.dispose();
   }
 
-  DateTime? _lerData() {
-    final partes = _data.text.split('/');
-    if (partes.length != 3 || _data.text.length != 10) return null;
-    final data = DateTime.tryParse("${partes[2]}-${partes[1]}-${partes[0]}");
-    // Recusa datas como 31/02, que o Dart converteria para março
-    return data != null && DateFormat("dd/MM/yyyy").format(data) == _data.text ? data : null;
-  }
-
   Future<void> _salvar() async {
-    final data = _lerData();
-    final centavos = int.tryParse(_valor.text.replaceAll(RegExp('[^0-9]'), '')) ?? 0;
+    final data = lerData(_data.text);
+    final centavos = lerCentavos(_valor.text);
     final categoria = _categoria == _novaCategoria ? _outraCategoria.text.trim() : _categoria;
 
     setState(() {
@@ -147,7 +149,7 @@ class _FormularioLancamentoState extends State<FormularioLancamento> {
               TextField(
                 controller: _valor,
                 keyboardType: TextInputType.number,
-                inputFormatters: [_FormatadorMoeda()],
+                inputFormatters: [FormatadorMoeda()],
                 decoration: InputDecoration(labelText: "Valor", errorText: _erroValor),
                 onSubmitted: (_) => _salvar(),
               ),

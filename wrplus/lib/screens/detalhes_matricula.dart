@@ -172,6 +172,7 @@ class _DetalhesMatriculaScreenState extends State<DetalhesMatriculaScreen> {
                   _infoRow("Horário", curso['horario']),
                   _infoRow("Duração", curso['duracao']),
                   _infoRow("Mensalidade", curso['valor']),
+                  _infoRow("Vencimento", curso['dia_vencimento'] == null ? null : "Dia ${curso['dia_vencimento']}"),
                 ]),
                 // ---------------------------------------------
 

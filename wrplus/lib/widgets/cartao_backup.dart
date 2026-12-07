@@ -39,7 +39,7 @@ class _CartaoBackupState extends State<CartaoBackup> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text("Backup dos dados", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                  Text("Baixa matrículas e lançamentos num arquivo. Fotos e contratos vão apenas como links.", style: TextStyle(color: Cores.textoSuave)),
+                  Text("Baixa matrículas, mensalidades e lançamentos num arquivo. Fotos e contratos vão apenas como links.", style: TextStyle(color: Cores.textoSuave)),
                 ]),
               ),
             ]),

@@ -10,7 +10,7 @@ const categoriasPadrao = {
 };
 
 class Lancamento {
-  const Lancamento({this.id, required this.data, required this.origem, required this.tipo, required this.categoria, this.descricao = "", required this.centavos});
+  const Lancamento({this.id, required this.data, required this.origem, required this.tipo, required this.categoria, this.descricao = "", required this.centavos, this.mensalidade});
 
   final String? id;
   final DateTime data;
@@ -20,6 +20,8 @@ class Lancamento {
   final String descricao;
   // Guardado em centavos para as somas não terem erro de arredondamento
   final int centavos;
+  // Preenchido quando a receita foi gerada por uma mensalidade paga
+  final String? mensalidade;
 
   bool get ehReceita => tipo == receita;
 
@@ -31,6 +33,7 @@ class Lancamento {
         categoria: m['categoria'] ?? "",
         descricao: m['descricao'] ?? "",
         centavos: (m['centavos'] as num?)?.toInt() ?? 0,
+        mensalidade: m['mensalidade'],
       );
 
   Map<String, dynamic> paraMapa() => {
@@ -40,6 +43,7 @@ class Lancamento {
         'categoria': categoria,
         'descricao': descricao,
         'centavos': centavos,
+        if (mensalidade != null) 'mensalidade': mensalidade,
       };
 }
 

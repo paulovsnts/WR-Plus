@@ -4,7 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:web/web.dart' as web;
 
 // Coleções usadas pelo sistema
-const _colecoes = ['alunos', 'configuracoes', 'lancamentos'];
+const _colecoes = ['alunos', 'configuracoes', 'lancamentos', 'mensalidades'];
 
 // Lê tudo do servidor e baixa um arquivo JSON. Não altera nada no banco.
 // Retorna a quantidade de matrículas salvas.

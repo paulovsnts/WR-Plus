@@ -6,11 +6,14 @@ import '../widgets/cabecalho.dart';
 import '../widgets/comparativo_anual.dart';
 import '../widgets/esqueleto.dart';
 import '../widgets/formulario_lancamento.dart';
+import '../widgets/mensalidades.dart';
 import '../widgets/paginacao.dart';
 import '../widgets/valor_sigiloso.dart';
 
 const _meses = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const _todos = "Todos";
+
+enum _Aba { lancamentos, mensalidades, comparativo }
 
 class TelaFinanceiro extends StatefulWidget {
   const TelaFinanceiro({super.key});
@@ -23,7 +26,7 @@ class _TelaFinanceiroState extends State<TelaFinanceiro> {
   late final _lancamentos = observarLancamentos();
   DateTime _mes = DateTime(DateTime.now().year, DateTime.now().month);
   bool _anoInteiro = false;
-  bool _comparativo = false;
+  _Aba _aba = _Aba.lancamentos;
   String _origem = _todos;
   String _tipo = _todos;
   int _pagina = 0;
@@ -42,6 +45,16 @@ class _TelaFinanceiroState extends State<TelaFinanceiro> {
     final data = await showDialog<DateTime>(context: context, builder: (_) => FormularioLancamento(lancamento: lancamento, categoriasUsadas: usadas));
     // Mostra o mês do que acabou de ser salvo
     if (data != null && mounted) setState(() => _mes = DateTime(data.year, data.month));
+  }
+
+  // Vai para o mês de referência, que fica no fim do identificador
+  void _abrirMensalidade(Lancamento l) {
+    final referencia = DateTime.tryParse("${l.mensalidade!.split('_').last}-01");
+    setState(() {
+      _aba = _Aba.mensalidades;
+      _anoInteiro = false;
+      if (referencia != null) _mes = referencia;
+    });
   }
 
   void _confirmarExclusao(Lancamento l) {
@@ -110,7 +123,7 @@ class _TelaFinanceiroState extends State<TelaFinanceiro> {
               icon: Icon(exibir ? Icons.visibility_off_outlined : Icons.visibility_outlined),
               label: Text(exibir ? "Ocultar totais" : "Mostrar totais"),
             ),
-            if (!_comparativo)
+            if (_aba == _Aba.lancamentos)
               FilledButton.icon(
                 onPressed: todos == null ? null : () => _abrirFormulario(todos),
                 icon: const Icon(Icons.add),
@@ -121,21 +134,28 @@ class _TelaFinanceiroState extends State<TelaFinanceiro> {
         const SizedBox(height: 16),
         Align(
           alignment: Alignment.centerLeft,
-          child: SegmentedButton<bool>(
+          child: SegmentedButton<_Aba>(
             showSelectedIcon: false,
             segments: const [
-              ButtonSegment(value: false, label: Text("Lançamentos"), icon: Icon(Icons.receipt_long_outlined)),
-              ButtonSegment(value: true, label: Text("Comparativo anual"), icon: Icon(Icons.insights_outlined)),
+              ButtonSegment(value: _Aba.lancamentos, label: Text("Lançamentos")),
+              ButtonSegment(value: _Aba.mensalidades, label: Text("Mensalidades")),
+              ButtonSegment(value: _Aba.comparativo, label: Text("Comparativo")),
             ],
-            selected: {_comparativo},
-            onSelectionChanged: (s) => setState(() => _comparativo = s.first),
+            selected: {_aba},
+            // As mensalidades são sempre de um mês
+            onSelectionChanged: (s) => setState(() {
+              _aba = s.first;
+              if (_aba == _Aba.mensalidades) _anoInteiro = false;
+            }),
           ),
         ),
         const SizedBox(height: 16),
-        if (!_comparativo) ...[_seletorPeriodo(), const SizedBox(height: 16)],
-        if (todos == null)
+        if (_aba != _Aba.comparativo) ...[_seletorPeriodo(), const SizedBox(height: 16)],
+        if (_aba == _Aba.mensalidades)
+          PainelMensalidades(mes: _mes, exibirValores: exibir)
+        else if (todos == null)
           const Column(children: [Esqueleto(altura: 110), SizedBox(height: 16), Esqueleto(altura: 220)])
-        else if (_comparativo)
+        else if (_aba == _Aba.comparativo)
           ComparativoAnual(lancamentos: todos, exibirValores: exibir)
         else ...[
           _resumo(periodo, valor),
@@ -163,7 +183,8 @@ class _TelaFinanceiroState extends State<TelaFinanceiro> {
           ),
           IconButton(icon: const Icon(Icons.chevron_right), tooltip: "Próximo", onPressed: () => _mudarPeriodo(1)),
         ]),
-        FilterChip(
+        if (_aba == _Aba.lancamentos)
+          FilterChip(
           label: const Text("Ano inteiro"),
           selected: _anoInteiro,
           onSelected: (v) => setState(() {
@@ -361,7 +382,7 @@ class _TelaFinanceiroState extends State<TelaFinanceiro> {
       decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Cores.borda))),
       child: ListTile(
         contentPadding: EdgeInsets.zero,
-        onTap: () => _abrirFormulario(todos, l),
+        onTap: () => l.mensalidade == null ? _abrirFormulario(todos, l) : _abrirMensalidade(l),
         leading: Icon(l.ehReceita ? Icons.arrow_upward : Icons.arrow_downward, color: cor, semanticLabel: l.tipo),
         title: Text(l.descricao.isEmpty ? l.categoria : "${l.categoria} · ${l.descricao}"),
         subtitle: Text("${DateFormat("dd/MM/yyyy").format(l.data)} | ${l.origem} | ${l.tipo}"),
@@ -369,7 +390,11 @@ class _TelaFinanceiroState extends State<TelaFinanceiro> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(dinheiro(l.centavos), style: TextStyle(color: cor, fontWeight: FontWeight.bold, fontSize: 15)),
-            PopupMenuButton<String>(
+            // Receita de mensalidade só muda pela situação do aluno
+            if (l.mensalidade != null)
+              IconButton(icon: const Icon(Icons.school_outlined), tooltip: "Alterar em Mensalidades", onPressed: () => _abrirMensalidade(l))
+            else
+              PopupMenuButton<String>(
               tooltip: "Mais ações",
               onSelected: (acao) => acao == 'editar' ? _abrirFormulario(todos, l) : _confirmarExclusao(l),
               itemBuilder: (_) => const [

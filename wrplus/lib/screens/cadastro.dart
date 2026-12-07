@@ -65,6 +65,7 @@ class _CadastroScreenState extends State<CadastroScreen> {
   String _sexoSelecionado = 'Masculino';
   String _periodoSelecionado = 'Manhã';
   String? _serieSelecionada;
+  String? _diaVencimento;
   String? _erroNome;
   String? _erroResponsavel;
   Matricula? _origem; // matrícula anterior, quando é rematrícula
@@ -214,6 +215,7 @@ class _CadastroScreenState extends State<CadastroScreen> {
     _horarioController.text = curso['horario'] ?? '';
     _duracaoController.text = curso['duracao'] ?? '';
     _valorController.text = curso['valor'] ?? '';
+    _diaVencimento = curso['dia_vencimento']?.toString();
     _obsController.text = d['observacoes'] ?? '';
   }
 
@@ -330,6 +332,7 @@ class _CadastroScreenState extends State<CadastroScreen> {
           'horario': _horarioController.text,
           'duracao': _duracaoController.text,
           'valor': _valorController.text,
+          if (_diaVencimento != null) 'dia_vencimento': int.parse(_diaVencimento!),
         },
         'observacoes': _obsController.text,
         'ano_letivo': _ano,
@@ -505,6 +508,7 @@ class _CadastroScreenState extends State<CadastroScreen> {
                       (1, _buildInput("Horário", _horarioController, mask: maskHora, suffix: Icons.access_time)),
                       (1, _buildInput("Duração", _duracaoController)),
                       (1, _buildInput("Valor Mensal", _valorController, customFormatter: CurrencyInputFormatter())),
+                      (1, _buildDropdown("Dia do vencimento", [for (var d = 1; d <= 31; d++) "$d"], _diaVencimento, (v) => _alterar(() => _diaVencimento = v))),
                     ]),
                   ])),
 

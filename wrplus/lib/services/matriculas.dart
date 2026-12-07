@@ -23,6 +23,9 @@ class Matricula {
   // Identifica o mesmo aluno ao longo dos anos
   String get alunoId => dados['aluno_id']?.toString() ?? id;
 
+  // Dia do mês em que a mensalidade vence
+  int? get diaVencimento => (curso['dia_vencimento'] as num?)?.toInt();
+
   // Converte "R$ 1.234,56" em número
   double get mensalidade {
     final texto = curso['valor']?.toString() ?? "";
