@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'dart:convert';
 import 'configuracoes.dart';
 import '../services/cloudinary.dart';
+import '../models/opcoes_escolares.dart';
 
 class CadastroScreen extends StatefulWidget {
   final String? docId;
@@ -59,11 +60,7 @@ class _CadastroScreenState extends State<CadastroScreen> {
   String _periodoSelecionado = 'Manhã';
   String? _serieSelecionada;
 
-  final List<String> _seriesEscolares = [
-    "1º Ano Fund.", "2º Ano Fund.", "3º Ano Fund.", "4º Ano Fund.", "5º Ano Fund.",
-    "6º Ano Fund.", "7º Ano Fund.", "8º Ano Fund.", "9º Ano Fund.",
-    "1º Ano Médio", "2º Ano Médio", "3º Ano Médio"
-  ];
+  final List<String> _seriesEscolares = seriesEscolares;
 
   Map<String, bool> _diasReforco = {
     'Segunda': false, 'Terça': false, 'Quarta': false, 'Quinta': false, 'Sexta': false,

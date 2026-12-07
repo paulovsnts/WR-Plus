@@ -3,9 +3,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart'; 
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'firebase_options.dart';
-import 'screens/lista_matriculas.dart';
-import 'screens/login.dart'; 
-import 'screens/dashboard.dart';
+import 'screens/login.dart';
+import 'screens/home.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,9 +37,9 @@ class WRPlusApp extends StatelessWidget {
             return Center(child: CircularProgressIndicator());
           }
           
-          // Se tem usuário (snapshot.hasData), vai pra Lista
+          // Se tem usuário (snapshot.hasData), vai pra tela inicial
           if (snapshot.hasData) {
-            return DashboardScreen();
+            return HomeScreen();
           }
           
           // Se não tem usuário, vai pro Login
