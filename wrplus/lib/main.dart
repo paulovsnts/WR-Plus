@@ -4,7 +4,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'firebase_options.dart';
 import 'screens/login.dart';
-import 'screens/home.dart';
+import 'screens/estrutura.dart';
+import 'theme/tema.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,16 +20,8 @@ class WRPlusApp extends StatelessWidget {
     return MaterialApp(
       title: 'WR+ Gestão',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        scaffoldBackgroundColor: Colors.grey[50],
-        primaryColor: Color(0xFF1E40AF),
-        colorScheme: ColorScheme.fromSwatch().copyWith(secondary: Color(0xFFFF6D00)),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true, fillColor: Colors.white,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-      ),
-      
+      theme: temaWrPlus(),
+
       home: StreamBuilder<User?>(
         stream: FirebaseAuth.instance.authStateChanges(), // Escuta mudanças no login
         builder: (context, snapshot) {
@@ -39,7 +32,10 @@ class WRPlusApp extends StatelessWidget {
           
           // Se tem usuário (snapshot.hasData), vai pra tela inicial
           if (snapshot.hasData) {
-            return HomeScreen();
+            return Estrutura(
+              email: snapshot.data!.email ?? "",
+              aoSair: () => FirebaseAuth.instance.signOut(),
+            );
           }
           
           // Se não tem usuário, vai pro Login

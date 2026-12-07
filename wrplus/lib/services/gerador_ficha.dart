@@ -2,6 +2,8 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:intl/intl.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import '../widgets/marca.dart';
 
 class GeradorFicha {
   
@@ -26,6 +28,7 @@ class GeradorFicha {
     }
 
     final String dataHoje = DateFormat("dd/MM/yyyy").format(DateTime.now());
+    final logo = pw.MemoryImage((await rootBundle.load(caminhoLogo)).buffer.asUint8List());
 
     pdf.addPage(
       pw.Page(
@@ -39,7 +42,7 @@ class GeradorFicha {
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Text("WR+", style: pw.TextStyle(fontSize: 24, fontWeight: pw.FontWeight.bold, color: PdfColors.orange800)),
+                  pw.Image(logo, height: 45),
                   pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.end,
                     children: [

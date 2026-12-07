@@ -4,6 +4,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/gerador_ficha.dart'; 
 import '../services/cloudinary.dart';
+import '../theme/tema.dart';
+import '../widgets/cabecalho.dart';
 
 class DetalhesMatriculaScreen extends StatefulWidget {
   final Map<String, dynamic> dados;
@@ -81,11 +83,9 @@ class _DetalhesMatriculaScreenState extends State<DetalhesMatriculaScreen> {
     var contrato = dadosAtuais['contrato_assinado'];
 
     return Scaffold(
-      appBar: AppBar(title: Text("Detalhes do Aluno"), backgroundColor: Color(0xFF1E40AF)),
-      
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => GeradorFicha.gerarPDF(dadosAtuais),
-        backgroundColor: Colors.blue[800],
+        backgroundColor: Cores.azul,
         icon: Icon(Icons.print, color: Colors.white), label: Text("Ficha Cadastral", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
       ),
 
@@ -97,6 +97,8 @@ class _DetalhesMatriculaScreenState extends State<DetalhesMatriculaScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Cabecalho(titulo: "Detalhes do Aluno", trilha: [nomeSecaoAtual, if (aluno['nome'] != null) aluno['nome']]),
+                SizedBox(height: 20),
                 _buildHeader(aluno),
                 
                 SizedBox(height: 30),
@@ -120,10 +122,10 @@ class _DetalhesMatriculaScreenState extends State<DetalhesMatriculaScreen> {
                       subtitle: Text(contrato != null ? "Enviado: ${contrato['nome']}" : "Pendente de envio"),
                       trailing: _uploadingContrato 
                         ? CircularProgressIndicator()
-                        : ElevatedButton.icon(
+                        : FilledButton.icon(
                             icon: Icon(contrato != null ? Icons.visibility : Icons.upload),
                             label: Text(contrato != null ? "Ver Contrato" : "Anexar PDF"),
-                            style: ElevatedButton.styleFrom(backgroundColor: contrato != null ? Colors.green : Colors.orange),
+                            style: contrato != null ? FilledButton.styleFrom(backgroundColor: Cores.sucesso) : null,
                             onPressed: () {
                               if (contrato != null) {
                                 launchUrl(Uri.parse(contrato['url']));
@@ -192,10 +194,10 @@ class _DetalhesMatriculaScreenState extends State<DetalhesMatriculaScreen> {
           child: (aluno['foto_url'] == '' || aluno['foto_url'] == null) ? Icon(Icons.person) : null,
        ),
        SizedBox(width: 20),
-       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
          Text(aluno['nome'] ?? "-", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-         Text("Matrícula Ativa", style: TextStyle(color: Colors.green))
-       ])
+         Text(dadosAtuais['status'] == 'Inativo' ? "Matrícula Arquivada" : "Matrícula Ativa", style: TextStyle(color: dadosAtuais['status'] == 'Inativo' ? Cores.textoSuave : Cores.sucesso))
+       ]))
     ]);
   }
 

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../theme/tema.dart';
+import '../widgets/marca.dart';
 
 class LoginScreen extends StatefulWidget {
   @override
@@ -35,7 +37,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Color(0xFF1E40AF), // Fundo Azul da marca
+      backgroundColor: Cores.azul, // Fundo Azul da marca
       body: Center(
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: 400), // Caixa de login compacta
@@ -48,9 +50,8 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.science, size: 60, color: Colors.orange), // Logo
-                  SizedBox(height: 10),
-                  Text("WR+ Educacional", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF1E40AF))),
+                  Image.asset(caminhoLogo, height: 150, filterQuality: FilterQuality.medium, semanticLabel: "WR+ Educacional"),
+                  SizedBox(height: 16),
                   Text("Acesso Administrativo", style: TextStyle(color: Colors.grey)),
                   
                   SizedBox(height: 40),
@@ -81,9 +82,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   SizedBox(
                     width: double.infinity,
                     height: 50,
-                    child: ElevatedButton(
+                    child: FilledButton(
                       onPressed: _isLoading ? null : _fazerLogin,
-                      style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
                       child: _isLoading 
                         ? CircularProgressIndicator(color: Colors.white)
                         : Text("ENTRAR", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),

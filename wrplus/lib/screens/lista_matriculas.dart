@@ -1,10 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:intl/intl.dart';
 import '../models/opcoes_escolares.dart';
+import '../services/matriculas.dart';
+import '../theme/tema.dart';
+import '../widgets/cabecalho.dart';
+import '../widgets/esqueleto.dart';
+import '../widgets/paginacao.dart';
+import '../widgets/valor_sigiloso.dart';
 import 'cadastro.dart';
 import 'detalhes_matricula.dart';
 
-const _azul = Color(0xFF1E40AF);
+const _azul = Cores.azul;
+
+// Mantido enquanto o app estiver aberto
+int _porPagina = opcoesPorPagina.first;
 
 class ListaMatriculasScreen extends StatefulWidget {
   @override
@@ -18,6 +28,9 @@ class _ListaMatriculasScreenState extends State<ListaMatriculasScreen> {
   final List<String> _escolasFiltro = [];
   final List<String> _turnosFiltro = [];
   bool _filtrosAtivos = false;
+  late final _matriculas = observarMatriculas();
+  String _statusAba = 'Ativo';
+  int _pagina = 0;
 
   @override
   void dispose() {
@@ -76,6 +89,7 @@ class _ListaMatriculasScreenState extends State<ListaMatriculasScreen> {
 
   void _limparFiltros() {
     setState(() {
+      _pagina = 0;
       _seriesFiltro.clear();
       _escolasFiltro.clear();
       _turnosFiltro.clear();
@@ -92,43 +106,28 @@ class _ListaMatriculasScreenState extends State<ListaMatriculasScreen> {
         .join(" ");
   }
 
-  Map _dadosAluno(QueryDocumentSnapshot doc) => (doc.data() as Map<String, dynamic>)['aluno'] ?? {};
-
-  List<QueryDocumentSnapshot> _filtrar(List<QueryDocumentSnapshot> todos) {
-    final ordenados = todos.toList()
-      ..sort((a, b) => (_dadosAluno(a)['nome'] ?? "").toString().toLowerCase()
-          .compareTo((_dadosAluno(b)['nome'] ?? "").toString().toLowerCase()));
-
-    return ordenados.where((doc) {
-      var aluno = _dadosAluno(doc);
-      if (_busca.isNotEmpty && !(aluno['nome'] ?? "").toString().toLowerCase().contains(_busca)) return false;
-      if (_seriesFiltro.isNotEmpty && !_seriesFiltro.contains(aluno['serie'])) return false;
+  List<Matricula> _filtrar(List<Matricula> todas) {
+    return todas.where((m) {
+      if (m.status != _statusAba) return false;
+      if (_busca.isNotEmpty && !m.nome.toLowerCase().contains(_busca)) return false;
+      if (_seriesFiltro.isNotEmpty && !_seriesFiltro.contains(m.aluno['serie'])) return false;
       if (_escolasFiltro.isNotEmpty) {
-        final escola = aluno['escola']?.toString() ?? "";
+        final escola = m.aluno['escola']?.toString() ?? "";
         if (escola.isEmpty || !_escolasFiltro.contains(_normalizarEscola(escola))) return false;
       }
-      if (_turnosFiltro.isNotEmpty && !_turnosFiltro.contains(aluno['periodo'])) return false;
+      if (_turnosFiltro.isNotEmpty && !_turnosFiltro.contains(m.aluno['periodo'])) return false;
       return true;
-    }).toList();
+    }).toList()
+      ..sort((a, b) => a.nome.toLowerCase().compareTo(b.nome.toLowerCase()));
   }
 
-  double _somarMensalidades(List<QueryDocumentSnapshot> docs) {
-    double total = 0;
-    for (var doc in docs) {
-      var curso = (doc.data() as Map<String, dynamic>)['curso'] ?? {};
-      final valor = curso['valor']?.toString() ?? "";
-      total += double.tryParse(valor.replaceAll(RegExp(r'[R$\s.]'), "").replaceAll(",", ".")) ?? 0;
-    }
-    return total;
-  }
-
-  void _abrirFiltros(BuildContext context, List<QueryDocumentSnapshot> docs) {
+  void _abrirFiltros(BuildContext context, List<Matricula> matriculas) {
     final series = <String>{};
     final escolas = <String>{};
     final periodos = <String>{};
 
-    for (var doc in docs) {
-      var aluno = _dadosAluno(doc);
+    for (final m in matriculas) {
+      final aluno = m.aluno;
       final serie = aluno['serie']?.toString() ?? "";
       final escola = aluno['escola']?.toString() ?? "";
       final periodo = aluno['periodo']?.toString() ?? "";
@@ -226,18 +225,14 @@ class _ListaMatriculasScreenState extends State<ListaMatriculasScreen> {
                   SizedBox(
                     width: double.infinity,
                     height: 50,
-                    child: ElevatedButton(
+                    child: FilledButton(
                       onPressed: () {
                         setState(() {
+                          _pagina = 0;
                           _filtrosAtivos = _seriesFiltro.isNotEmpty || _escolasFiltro.isNotEmpty || _turnosFiltro.isNotEmpty;
                         });
                         Navigator.pop(ctx);
                       },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: _azul,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
                       child: Text("Aplicar Filtros", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                     ),
                   ),
@@ -254,268 +249,262 @@ class _ListaMatriculasScreenState extends State<ListaMatriculasScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 2, // Duas abas
-      child: Scaffold(
-        appBar: AppBar(
-          backgroundColor: _azul,
-          title: Text("Matrículas WR+", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          bottom: TabBar(
-            indicatorColor: Colors.orange,
-            labelColor: Colors.white,
-            unselectedLabelColor: Colors.white60,
-            tabs: [
-              Tab(icon: Icon(Icons.check_circle), text: "Alunos Ativos"),
-              Tab(icon: Icon(Icons.archive), text: "Arquivados"),
-            ],
-          ),
-          actions: [
-            ElevatedButton.icon(
-              onPressed: () {
-                Navigator.push(context, MaterialPageRoute(builder: (context) => CadastroScreen()));
-              },
-              icon: Icon(Icons.add, size: 18),
-              label: Text("Nova Matrícula"),
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.orange, foregroundColor: Colors.white),
-            ),
-            SizedBox(width: 20),
-          ],
-        ),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: 1200),
-            child: Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: Column(
-                children: [
-                  Padding(
-                    padding: EdgeInsets.only(bottom: 15),
-                    child: _buildBarraBusca(context),
-                  ),
-                  Expanded(
-                    child: TabBarView(
-                      children: [
-                        _buildLista(context, 'Ativo'),   // Aba 1
-                        _buildLista(context, 'Inativo'), // Aba 2
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+    return Scaffold(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: StreamBuilder<List<Matricula>>(
+            stream: _matriculas,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) return const ErroCarregamento();
+              return _buildConteudo(context, snapshot.data);
+            },
           ),
         ),
       ),
     );
   }
 
-  Widget _buildBarraBusca(BuildContext context) {
+  Widget _buildConteudo(BuildContext context, List<Matricula>? todas) {
+    final filtradas = todas == null ? <Matricula>[] : _filtrar(todas);
+    final ultimaPagina = filtradas.isEmpty ? 0 : (filtradas.length - 1) ~/ _porPagina;
+    if (todas != null && _pagina > ultimaPagina) _pagina = ultimaPagina;
+    final visiveis = filtradas.skip(_pagina * _porPagina).take(_porPagina).toList();
+    final ativas = todas?.where((m) => m.ativa).length;
+
+    Widget aba(String status, String titulo, int? quantidade) => ChoiceChip(
+          label: Text(quantidade == null ? titulo : "$titulo ($quantidade)"),
+          selected: _statusAba == status,
+          onSelected: (_) => setState(() {
+            _statusAba = status;
+            _pagina = 0;
+          }),
+        );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Cabecalho(
+            titulo: "Matrículas",
+            acoes: [
+              FilledButton.icon(
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => CadastroScreen())),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text("Nova Matrícula"),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _buildBarraBusca(context, todas),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            aba('Ativo', "Alunos Ativos", ativas),
+            aba('Inativo', "Arquivados", todas == null ? null : todas.length - ativas!),
+          ]),
+          const SizedBox(height: 12),
+          Expanded(
+            child: todas == null
+                ? _buildCarregando()
+                : filtradas.isEmpty
+                    ? _buildVazio()
+                    : ListView.builder(
+                        // Volta ao topo ao trocar de página
+                        key: ValueKey("$_statusAba-$_pagina-$_porPagina"),
+                        itemCount: visiveis.length,
+                        itemBuilder: (context, index) => _buildItem(context, visiveis[index]),
+                      ),
+          ),
+          if (filtradas.isNotEmpty) ...[
+            Paginacao(
+              pagina: _pagina,
+              porPagina: _porPagina,
+              total: filtradas.length,
+              aoMudarPagina: (p) => setState(() => _pagina = p),
+              aoMudarPorPagina: (n) => setState(() {
+                _porPagina = n;
+                _pagina = 0;
+              }),
+            ),
+            _buildTotal(filtradas.length, filtradas.fold(0.0, (total, m) => total + m.mensalidade)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBarraBusca(BuildContext context, List<Matricula>? todas) {
+    final quantidadeFiltros = _seriesFiltro.length + _escolasFiltro.length + _turnosFiltro.length;
     return Row(
       children: [
         Expanded(
           child: TextField(
             controller: _buscaController,
-            onChanged: (valor) => setState(() => _busca = valor.toLowerCase()),
+            onChanged: (valor) => setState(() {
+              _busca = valor.toLowerCase();
+              _pagina = 0;
+            }),
             decoration: InputDecoration(
               hintText: "Pesquisar aluno por nome...",
-              prefixIcon: Icon(Icons.search, color: _azul),
+              prefixIcon: const Icon(Icons.search, color: _azul),
               suffixIcon: _busca.isNotEmpty
                   ? IconButton(
-                      icon: Icon(Icons.clear),
+                      icon: const Icon(Icons.clear),
                       onPressed: () => setState(() {
                         _buscaController.clear();
                         _busca = "";
+                        _pagina = 0;
                       }),
                     )
                   : null,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: _azul)),
-              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: _azul, width: 2)),
             ),
           ),
         ),
-        SizedBox(width: 10),
+        const SizedBox(width: 10),
         // As opções dos filtros vêm de todos os alunos, ativos e arquivados
-        StreamBuilder<QuerySnapshot>(
-          stream: FirebaseFirestore.instance.collection('alunos').snapshots(),
-          builder: (context, snapshot) {
-            if (!snapshot.hasData) return SizedBox(width: 50, height: 50, child: Center(child: CircularProgressIndicator()));
-            return Stack(
-              children: [
-                Container(
-                  decoration: BoxDecoration(
-                    color: _filtrosAtivos ? _azul : Colors.white,
-                    border: Border.all(color: _azul),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: IconButton(
-                    icon: Icon(Icons.filter_list, color: _filtrosAtivos ? Colors.white : _azul),
-                    tooltip: "Filtros",
-                    onPressed: () => _abrirFiltros(context, snapshot.data!.docs),
-                  ),
-                ),
-                if (_filtrosAtivos)
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    child: Container(
-                      padding: EdgeInsets.all(4),
-                      constraints: BoxConstraints(minWidth: 20, minHeight: 20),
-                      decoration: BoxDecoration(color: Colors.orange, shape: BoxShape.circle),
-                      child: Center(
-                        child: Text("${_seriesFiltro.length + _escolasFiltro.length + _turnosFiltro.length}",
-                            style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
-                      ),
-                    ),
-                  ),
-              ],
-            );
-          },
+        OutlinedButton.icon(
+          icon: const Icon(Icons.filter_list),
+          label: Text(_filtrosAtivos ? "Filtros ($quantidadeFiltros)" : "Filtros"),
+          onPressed: todas == null ? null : () => _abrirFiltros(context, todas),
         ),
-        if (_filtrosAtivos) ...[
-          SizedBox(width: 10),
-          TextButton.icon(
-            icon: Icon(Icons.clear, size: 18),
-            label: Text("Limpar"),
-            onPressed: _limparFiltros,
-            style: TextButton.styleFrom(foregroundColor: Colors.red, padding: EdgeInsets.all(12)),
-          ),
-        ],
+        if (_filtrosAtivos)
+          IconButton(icon: const Icon(Icons.filter_list_off, color: Cores.perigo), tooltip: "Limpar filtros", onPressed: _limparFiltros),
       ],
     );
   }
 
-  Widget _buildLista(BuildContext context, String statusFiltro) {
-    return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('alunos')
-          .where('status', isEqualTo: statusFiltro) // Filtra pelo status da aba
-          .snapshots(), // Remove o orderBy temporariamente se der erro de índice, mas idealmente .orderBy('data_matricula')
-      builder: (context, snapshot) {
-        if (!snapshot.hasData) return Center(child: CircularProgressIndicator());
-        var docs = _filtrar(snapshot.data!.docs);
-
-        if (docs.isEmpty) {
-          final filtrando = _busca.isNotEmpty || _filtrosAtivos;
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(filtrando ? Icons.search_off : (statusFiltro == 'Ativo' ? Icons.people_outline : Icons.inbox), size: 60, color: Colors.grey[300]),
-                SizedBox(height: 10),
-                Text(filtrando ? "Nenhum aluno encontrado com os critérios selecionados." : "Nenhum aluno $statusFiltro.",
-                    textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)),
-                if (_filtrosAtivos) ...[
-                  SizedBox(height: 10),
-                  TextButton.icon(
-                    icon: Icon(Icons.clear_all),
-                    label: Text("Limpar filtros"),
-                    onPressed: _limparFiltros,
-                    style: TextButton.styleFrom(foregroundColor: _azul),
-                  ),
-                ],
-              ],
-            ),
-          );
-        }
-
-        return Column(
-          children: [
-            Expanded(
-              child: ListView.builder(
-                itemCount: docs.length,
-                itemBuilder: (context, index) => _buildItem(context, docs[index]),
-              ),
-            ),
-            _buildTotal(docs.length, _somarMensalidades(docs)),
-          ],
-        );
-      },
+  Widget _buildCarregando() {
+    return ListView.builder(
+      itemCount: 6,
+      itemBuilder: (context, index) => const Padding(
+        padding: EdgeInsets.only(bottom: 10),
+        child: Card(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Row(children: [
+              Esqueleto(largura: 50, altura: 50, raio: 25),
+              SizedBox(width: 16),
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Esqueleto(largura: 190, altura: 16),
+                SizedBox(height: 8),
+                Esqueleto(largura: 120, altura: 12),
+              ]),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _buildItem(BuildContext context, QueryDocumentSnapshot doc) {
-    var data = doc.data() as Map<String, dynamic>;
-    var aluno = data['aluno'] ?? {};
-    var curso = data['curso'] ?? {};
-    var id = doc.id;
-    String status = data['status'] ?? 'Ativo';
-    String valor = curso['valor']?.toString() ?? "R\$ 0,00";
+  Widget _buildVazio() {
+    final filtrando = _busca.isNotEmpty || _filtrosAtivos;
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(filtrando ? Icons.search_off : (_statusAba == 'Ativo' ? Icons.people_outline : Icons.inbox), size: 60, color: Colors.grey[300]),
+          const SizedBox(height: 10),
+          Text(filtrando ? "Nenhum aluno encontrado com os critérios selecionados." : "Nenhum aluno $_statusAba.",
+              textAlign: TextAlign.center, style: const TextStyle(color: Cores.textoSuave)),
+          if (_filtrosAtivos) ...[
+            const SizedBox(height: 10),
+            TextButton.icon(icon: const Icon(Icons.clear_all), label: const Text("Limpar filtros"), onPressed: _limparFiltros),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildItem(BuildContext context, Matricula m) {
+    final aluno = m.aluno;
+    final data = m.dados;
+    final id = m.id;
+    final foto = aluno['foto_url']?.toString() ?? "";
+    final estreito = MediaQuery.sizeOf(context).width < 700;
+    String valor = m.curso['valor']?.toString() ?? "R\$ 0,00";
     if (!valor.startsWith("R\$")) valor = "R\$ $valor";
 
-    return Card(
-      margin: EdgeInsets.only(bottom: 15),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: ListTile(
-        contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-        leading: CircleAvatar(
-          radius: 25,
-          backgroundColor: status == 'Ativo' ? Colors.blue[100] : Colors.grey[300],
-          backgroundImage: (aluno['foto_url'] != null && aluno['foto_url'] != '') ? NetworkImage(aluno['foto_url']) : null,
-          child: (aluno['foto_url'] == null || aluno['foto_url'] == '') ? Text(aluno['nome'] != null ? aluno['nome'][0] : "?") : null,
-        ),
-        title: Text(aluno['nome'] ?? "Sem Nome", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: status == 'Ativo' ? Colors.black : Colors.grey)),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text("${aluno['serie'] ?? '-'} | ${aluno['periodo'] ?? '-'}", style: TextStyle(color: Colors.grey[600])),
-            SizedBox(height: 4),
-            Text(valor, style: TextStyle(color: _azul, fontSize: 14, fontWeight: FontWeight.bold)),
-          ],
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // BOTÃO DE STATUS (CLICÁVEL)
-            ActionChip(
-              label: Text(status, style: TextStyle(color: Colors.white, fontSize: 12)),
-              backgroundColor: status == 'Ativo' ? Colors.green : Colors.grey,
-              onPressed: () => _alternarStatus(context, id, aluno['nome'], status),
-              avatar: Icon(status == 'Ativo' ? Icons.check : Icons.archive, color: Colors.white, size: 14),
-            ),
-            SizedBox(width: 15),
+    void verDetalhes() => Navigator.push(context, MaterialPageRoute(builder: (context) => DetalhesMatriculaScreen(dados: data, docId: id)));
+    void editar() => Navigator.push(context, MaterialPageRoute(builder: (context) => CadastroScreen(docId: id, dadosEdicao: data)));
 
-            IconButton(
-              icon: Icon(Icons.visibility, color: Colors.blue),
-              tooltip: "Ver Detalhes",
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => DetalhesMatriculaScreen(dados: data, docId: id))),
-            ),
-            IconButton(
-              icon: Icon(Icons.edit, color: Colors.orange),
-              tooltip: "Editar",
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => CadastroScreen(docId: id, dadosEdicao: data))),
-            ),
-            IconButton(
-              icon: Icon(Icons.delete, color: Colors.red),
-              tooltip: "Excluir",
-              onPressed: () => _confirmarExclusao(context, id, aluno['nome'] ?? "Aluno"),
-            ),
-          ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Card(
+        child: ListTile(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          contentPadding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+          onTap: verDetalhes,
+          leading: CircleAvatar(
+            radius: 25,
+            backgroundColor: m.ativa ? Colors.blue[100] : Colors.grey[300],
+            backgroundImage: foto.isNotEmpty ? NetworkImage(foto) : null,
+            child: foto.isEmpty ? Text(m.nome.isNotEmpty ? m.nome[0] : "?") : null,
+          ),
+          title: Text(m.nome.isNotEmpty ? m.nome : "Sem Nome",
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: m.ativa ? Colors.black : Colors.grey)),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text("${aluno['serie'] ?? '-'} | ${aluno['periodo'] ?? '-'}", style: const TextStyle(color: Cores.textoSuave)),
+              const SizedBox(height: 4),
+              Text(valor, style: const TextStyle(color: _azul, fontSize: 14, fontWeight: FontWeight.bold)),
+            ],
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!estreito) ...[
+                ActionChip(
+                  label: Text(m.status, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                  backgroundColor: m.ativa ? Cores.sucesso : Colors.grey,
+                  onPressed: () => _alternarStatus(context, id, m.nome, m.status),
+                  avatar: Icon(m.ativa ? Icons.check : Icons.archive, color: Colors.white, size: 14),
+                ),
+                const SizedBox(width: 8),
+                IconButton(icon: const Icon(Icons.visibility_outlined, color: _azul), tooltip: "Ver Detalhes", onPressed: verDetalhes),
+                IconButton(icon: const Icon(Icons.edit_outlined, color: Cores.laranjaBotao), tooltip: "Editar", onPressed: editar),
+              ],
+              PopupMenuButton<String>(
+                tooltip: "Mais ações",
+                onSelected: (acao) {
+                  if (acao == 'ver') verDetalhes();
+                  if (acao == 'editar') editar();
+                  if (acao == 'status') _alternarStatus(context, id, m.nome, m.status);
+                  if (acao == 'excluir') _confirmarExclusao(context, id, m.nome.isNotEmpty ? m.nome : "Aluno");
+                },
+                itemBuilder: (_) => [
+                  if (estreito) const PopupMenuItem(value: 'ver', child: Text("Ver Detalhes")),
+                  if (estreito) const PopupMenuItem(value: 'editar', child: Text("Editar")),
+                  PopupMenuItem(value: 'status', child: Text(m.ativa ? "Arquivar" : "Reativar")),
+                  const PopupMenuDivider(),
+                  const PopupMenuItem(value: 'excluir', child: Text("Excluir", style: TextStyle(color: Cores.perigo))),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildTotal(int quantidade, double total) {
+    final moeda = NumberFormat.simpleCurrency(locale: "pt_BR");
     return Container(
-      margin: EdgeInsets.symmetric(vertical: 10),
-      padding: EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: _azul,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 8, offset: Offset(0, 2))],
-      ),
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      decoration: BoxDecoration(color: _azul, borderRadius: BorderRadius.circular(12)),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(children: [
-            Icon(Icons.attach_money, color: Colors.white, size: 28),
-            SizedBox(width: 10),
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text("Total de Mensalidades", style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500)),
+          const Icon(Icons.attach_money, color: Colors.white, size: 28),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text("Total de Mensalidades", style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500)),
               Text("$quantidade aluno${quantidade != 1 ? 's' : ''}", style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 12)),
             ]),
-          ]),
-          Text("R\$ ${total.toStringAsFixed(2).replaceAll('.', ',')}", style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
+          ),
+          ValorSigiloso(moeda.format(total), corIcone: Colors.white, estilo: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
         ],
       ),
     );

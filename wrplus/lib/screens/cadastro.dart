@@ -6,9 +6,10 @@ import 'package:mask_text_input_formatter/mask_text_input_formatter.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'dart:convert';
-import 'configuracoes.dart';
 import '../services/cloudinary.dart';
 import '../models/opcoes_escolares.dart';
+import '../theme/tema.dart';
+import '../widgets/cabecalho.dart';
 
 class CadastroScreen extends StatefulWidget {
   final String? docId;
@@ -27,7 +28,6 @@ class _CadastroScreenState extends State<CadastroScreen> {
   final _dataNascController = TextEditingController();
   final _idadeController = TextEditingController();
   final _escolaController = TextEditingController();
-  final _serieController = TextEditingController();
   
   // Filiação (NOVO)
   final _nomeMaeController = TextEditingController();
@@ -59,6 +59,8 @@ class _CadastroScreenState extends State<CadastroScreen> {
   String _sexoSelecionado = 'Masculino';
   String _periodoSelecionado = 'Manhã';
   String? _serieSelecionada;
+  String? _erroNome;
+  String? _erroResponsavel;
 
   final List<String> _seriesEscolares = seriesEscolares;
 
@@ -79,9 +81,40 @@ class _CadastroScreenState extends State<CadastroScreen> {
   @override
   void initState() {
     super.initState();
+    formularioAlterado = false;
     if (widget.dadosEdicao != null) {
       _carregarDadosParaEdicao();
     }
+    // Digitar em qualquer campo marca o formulário como alterado
+    for (final c in _controladores) {
+      var anterior = c.text;
+      c.addListener(() {
+        if (c.text != anterior) formularioAlterado = true;
+        anterior = c.text;
+      });
+    }
+  }
+
+  List<TextEditingController> get _controladores => [
+        _nomeController, _dataNascController, _idadeController, _escolaController,
+        _nomeMaeController, _profMaeController, _telMaeController, _nomePaiController, _profPaiController, _telPaiController,
+        _nomeRespController, _cpfRespController, _rgRespController,
+        _cepController, _logradouroController, _bairroController, _cidadeController, _ufController,
+        _horarioController, _duracaoController, _valorController, _obsController,
+      ];
+
+  @override
+  void dispose() {
+    formularioAlterado = false;
+    for (final c in _controladores) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _alterar(VoidCallback mudanca) {
+    formularioAlterado = true;
+    setState(mudanca);
   }
 
   void _carregarDadosParaEdicao() {
@@ -182,6 +215,7 @@ class _CadastroScreenState extends State<CadastroScreen> {
         resourceType: 'image' 
       );
 
+      if (url != null) formularioAlterado = true;
       setState(() {
         _fotoUrl = url;
         _isLoading = false;
@@ -190,7 +224,11 @@ class _CadastroScreenState extends State<CadastroScreen> {
   }
 
   Future<void> _salvarMatricula() async {
-    if (_nomeController.text.isEmpty || _nomeRespController.text.isEmpty) {
+    setState(() {
+      _erroNome = _nomeController.text.trim().isEmpty ? "Informe o nome do aluno" : null;
+      _erroResponsavel = _nomeRespController.text.trim().isEmpty ? "Informe o nome do responsável" : null;
+    });
+    if (_erroNome != null || _erroResponsavel != null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Preencha Nome e Responsável!"), backgroundColor: Colors.red));
       return;
     }
@@ -251,6 +289,7 @@ class _CadastroScreenState extends State<CadastroScreen> {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Matrícula Atualizada! Voltando..."), backgroundColor: Colors.blue));
       }
 
+      formularioAlterado = false;
       await Future.delayed(Duration(seconds: 1));
       if (mounted) Navigator.pop(context);
 
@@ -263,139 +302,148 @@ class _CadastroScreenState extends State<CadastroScreen> {
 
   @override
   Widget build(BuildContext context) {
-    String tituloTela = widget.docId == null ? "Nova Matrícula" : "Editar Matrícula";
+    final novo = widget.docId == null;
+    final tituloTela = novo ? "Nova Matrícula" : "Editar Matrícula";
+    final nomeAluno = widget.dadosEdicao?['aluno']?['nome']?.toString();
 
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Color(0xFF1E40AF),
-        title: Row(children: [Icon(Icons.science, color: Colors.orange), SizedBox(width: 8), Text("WR+", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))]),
-        leading: BackButton(color: Colors.white),
-      ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: 1200),
-          child: SingleChildScrollView(
-            padding: EdgeInsets.all(30),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(tituloTela, style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold)),
-                SizedBox(height: 30),
-
-                // CARD 1: DADOS ALUNO
-                _buildSectionCard("Dados do Aluno", Icons.person_outline, Column(children: [
-                  Row(children: [
-                    Expanded(flex: 2, child: _buildInput("Nome Completo", _nomeController)),
-                    SizedBox(width: 20),
-                    Expanded(child: _buildInput("Data de Nascimento", _dataNascController, mask: maskData, suffix: Icons.calendar_today, onChanged: _calcularIdade)),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (saiu, _) async {
+        if (saiu) return;
+        final navegador = Navigator.of(context);
+        if (await confirmarSaida(context)) navegador.pop();
+      },
+      child: Scaffold(
+        // Botões sempre visíveis no rodapé
+        bottomNavigationBar: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Cores.borda))),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              OutlinedButton(onPressed: () => Navigator.maybePop(context), child: const Text("Cancelar")),
+              const SizedBox(width: 12),
+              FilledButton.icon(
+                onPressed: _isLoading ? null : _salvarMatricula,
+                icon: const Icon(Icons.save),
+                label: Text(novo ? "Salvar Matrícula" : "Atualizar Dados"),
+              ),
+            ],
+          ),
+        ),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1200),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Cabecalho(titulo: tituloTela, trilha: [
+                    nomeSecaoAtual,
+                    if (nomeAluno != null && nomeAluno.isNotEmpty) nomeAluno,
                   ]),
-                  SizedBox(height: 20),
-                  Row(children: [
-                    Expanded(child: _buildInput("Idade", _idadeController, readOnly: true)),
-                    SizedBox(width: 20),
-                    Expanded(child: _buildDropdown("Sexo", ["Masculino", "Feminino"], _sexoSelecionado, (v) => setState(() => _sexoSelecionado = v!))),
-                    SizedBox(width: 20),
-                    Expanded(flex: 2, child: _buildInput("Escola onde estuda", _escolaController)),
-                  ]),
-                  SizedBox(height: 20),
-                  Row(children: [
-                    Expanded(child: _buildDropdown("Série", _seriesEscolares, _serieSelecionada, (v) => setState(() => _serieSelecionada = v))),
-                    SizedBox(width: 20),
-                    Expanded(child: _buildDropdown("Período", ["Manhã", "Tarde", "Noite"], _periodoSelecionado, (v) => setState(() => _periodoSelecionado = v!))),
-                  ]),
-                  SizedBox(height: 20),
-                  Row(children: [
-                    Text("Foto 3x4: ", style: TextStyle(fontWeight: FontWeight.bold)),
-                    SizedBox(width: 10),
-                    CircleAvatar(radius: 30, backgroundImage: _fotoUrl != null ? NetworkImage(_fotoUrl!) : null, backgroundColor: Colors.grey[200]),
-                    TextButton(onPressed: _fazerUploadFoto, child: Text("Alterar Foto", style: TextStyle(color: Colors.orange)))
-                  ])
-                ])),
+                  const SizedBox(height: 8),
+                  const Text("* campos obrigatórios", style: TextStyle(color: Cores.textoSuave, fontSize: 12)),
+                  const SizedBox(height: 16),
 
-                SizedBox(height: 20),
+                  // CARD 1: DADOS ALUNO
+                  _buildSectionCard("Dados do Aluno", Icons.person_outline, Column(children: [
+                    _linha([
+                      (2, _buildInput("Nome Completo *", _nomeController, erro: _erroNome, onChanged: (_) {
+                        if (_erroNome != null) setState(() => _erroNome = null);
+                      })),
+                      (1, _buildInput("Data de Nascimento", _dataNascController, mask: maskData, suffix: Icons.calendar_today, onChanged: _calcularIdade)),
+                    ]),
+                    const SizedBox(height: 20),
+                    _linha([
+                      (1, _buildInput("Idade", _idadeController, readOnly: true)),
+                      (1, _buildDropdown("Sexo", ["Masculino", "Feminino"], _sexoSelecionado, (v) => _alterar(() => _sexoSelecionado = v!))),
+                      (2, _buildInput("Escola onde estuda", _escolaController)),
+                    ]),
+                    const SizedBox(height: 20),
+                    _linha([
+                      (1, _buildDropdown("Série", _seriesEscolares, _serieSelecionada, (v) => _alterar(() => _serieSelecionada = v))),
+                      (1, _buildDropdown("Período", turnos, _periodoSelecionado, (v) => _alterar(() => _periodoSelecionado = v!))),
+                    ]),
+                    const SizedBox(height: 20),
+                    Row(children: [
+                      const Text("Foto 3x4: ", style: TextStyle(fontWeight: FontWeight.bold)),
+                      const SizedBox(width: 10),
+                      CircleAvatar(radius: 30, backgroundImage: _fotoUrl != null && _fotoUrl!.isNotEmpty ? NetworkImage(_fotoUrl!) : null, backgroundColor: Colors.grey[200]),
+                      const SizedBox(width: 10),
+                      OutlinedButton(onPressed: _fazerUploadFoto, child: const Text("Alterar Foto")),
+                    ])
+                  ])),
 
-                // CARD 2: FILIAÇÃO (NOVO)
-                _buildSectionCard("Filiação (Pais)", Icons.family_restroom, Column(children: [
-                  Text("Dados da Mãe", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue[800])),
-                  SizedBox(height: 10),
-                  Row(children: [
-                    Expanded(flex: 2, child: _buildInput("Nome da Mãe", _nomeMaeController)),
-                    SizedBox(width: 20),
-                    Expanded(child: _buildInput("Profissão", _profMaeController)),
-                    SizedBox(width: 20),
-                    Expanded(child: _buildInput("Telefone/Celular", _telMaeController, mask: maskTel, suffix: Icons.phone)),
-                  ]),
-                  Divider(height: 30),
-                  Text("Dados do Pai", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue[800])),
-                  SizedBox(height: 10),
-                  Row(children: [
-                    Expanded(flex: 2, child: _buildInput("Nome do Pai", _nomePaiController)),
-                    SizedBox(width: 20),
-                    Expanded(child: _buildInput("Profissão", _profPaiController)),
-                    SizedBox(width: 20),
-                    Expanded(child: _buildInput("Telefone/Celular", _telPaiController, mask: maskTel, suffix: Icons.phone)),
-                  ]),
-                ])),
+                  const SizedBox(height: 20),
 
-                SizedBox(height: 20),
+                  // CARD 2: FILIAÇÃO
+                  _buildSectionCard("Filiação (Pais)", Icons.family_restroom, Column(children: [
+                    const Text("Dados da Mãe", style: TextStyle(fontWeight: FontWeight.bold, color: Cores.azul)),
+                    const SizedBox(height: 10),
+                    _linha([
+                      (2, _buildInput("Nome da Mãe", _nomeMaeController)),
+                      (1, _buildInput("Profissão", _profMaeController)),
+                      (1, _buildInput("Telefone/Celular", _telMaeController, mask: maskTel, suffix: Icons.phone)),
+                    ]),
+                    const Divider(height: 30),
+                    const Text("Dados do Pai", style: TextStyle(fontWeight: FontWeight.bold, color: Cores.azul)),
+                    const SizedBox(height: 10),
+                    _linha([
+                      (2, _buildInput("Nome do Pai", _nomePaiController)),
+                      (1, _buildInput("Profissão", _profPaiController)),
+                      (1, _buildInput("Telefone/Celular", _telPaiController, mask: maskTel, suffix: Icons.phone)),
+                    ]),
+                  ])),
 
-                // CARD 3: RESPONSÁVEL
-                _buildSectionCard("Responsável Financeiro", Icons.attach_money, Row(children: [
-                  Expanded(flex: 2, child: _buildInput("Nome", _nomeRespController)),
-                  SizedBox(width: 20),
-                  Expanded(child: _buildInput("CPF", _cpfRespController, mask: maskCPF)),
-                  SizedBox(width: 20),
-                  Expanded(child: _buildInput("RG", _rgRespController, mask: maskRG)),
-                ])),
+                  const SizedBox(height: 20),
 
-                // ... Resto dos Cards (Endereço e Curso) iguais ao anterior ...
-                SizedBox(height: 20),
-                _buildSectionCard("Endereço", Icons.location_on, Column(children: [
-                  Row(children: [
-                    Expanded(child: _buildInput("CEP", _cepController, mask: maskCEP, onChanged: (val) { if (val.length == 9) _buscarCep(val); }, suffix: Icons.search)),
-                    SizedBox(width: 20),
-                    Expanded(flex: 3, child: _buildInput("Logradouro", _logradouroController)),
-                  ]),
-                  SizedBox(height: 20),
-                  Row(children: [
-                    Expanded(child: _buildInput("Bairro", _bairroController)),
-                    SizedBox(width: 20),
-                    Expanded(child: _buildInput("Cidade", _cidadeController)),
-                    SizedBox(width: 20),
-                    Expanded(child: _buildInput("UF", _ufController)),
-                  ]),
-                ])),
+                  // CARD 3: RESPONSÁVEL
+                  _buildSectionCard("Responsável Financeiro", Icons.attach_money, _linha([
+                    (2, _buildInput("Nome *", _nomeRespController, erro: _erroResponsavel, onChanged: (_) {
+                      if (_erroResponsavel != null) setState(() => _erroResponsavel = null);
+                    })),
+                    (1, _buildInput("CPF", _cpfRespController, mask: maskCPF)),
+                    (1, _buildInput("RG", _rgRespController, mask: maskRG)),
+                  ])),
 
-                SizedBox(height: 20),
-                _buildSectionCard("Curso", Icons.book, Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Wrap(children: _diasReforco.keys.map((dia) => SizedBox(width: 100, child: Row(children: [
-                    Checkbox(value: _diasReforco[dia], activeColor: Colors.orange, onChanged: (v) => setState(() => _diasReforco[dia] = v!)), Text(dia)
-                  ]))).toList()),
-                  SizedBox(height: 10),
-                  Row(children: [
-                    Expanded(child: _buildInput("Horário", _horarioController, mask: maskHora, suffix: Icons.access_time)),
-                    SizedBox(width: 20),
-                    Expanded(child: _buildInput("Duração", _duracaoController)),
-                    SizedBox(width: 20),
-                    Expanded(child: _buildInput("Valor Mensal", _valorController, customFormatter: CurrencyInputFormatter())),
-                  ]),
-                ])),
+                  const SizedBox(height: 20),
+                  _buildSectionCard("Endereço", Icons.location_on, Column(children: [
+                    _linha([
+                      (1, _buildInput("CEP", _cepController, mask: maskCEP, onChanged: (val) { if (val.length == 9) _buscarCep(val); }, suffix: Icons.search)),
+                      (3, _buildInput("Logradouro", _logradouroController)),
+                    ]),
+                    const SizedBox(height: 20),
+                    _linha([
+                      (1, _buildInput("Bairro", _bairroController)),
+                      (1, _buildInput("Cidade", _cidadeController)),
+                      (1, _buildInput("UF", _ufController)),
+                    ]),
+                  ])),
 
-                SizedBox(height: 20),
-                Container(
-                  padding: EdgeInsets.all(20), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-                  child: TextField(controller: _obsController, maxLines: 3, decoration: InputDecoration(labelText: "Observações", border: OutlineInputBorder())),
-                ),
+                  const SizedBox(height: 20),
+                  _buildSectionCard("Curso", Icons.book, Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Wrap(children: _diasReforco.keys.map((dia) => SizedBox(width: 110, child: Row(children: [
+                      Checkbox(value: _diasReforco[dia], onChanged: (v) => _alterar(() => _diasReforco[dia] = v!)), Text(dia)
+                    ]))).toList()),
+                    const SizedBox(height: 10),
+                    _linha([
+                      (1, _buildInput("Horário", _horarioController, mask: maskHora, suffix: Icons.access_time)),
+                      (1, _buildInput("Duração", _duracaoController)),
+                      (1, _buildInput("Valor Mensal", _valorController, customFormatter: CurrencyInputFormatter())),
+                    ]),
+                  ])),
 
-                SizedBox(height: 30),
-                Align(alignment: Alignment.centerRight, child: ElevatedButton.icon(
-                  onPressed: _isLoading ? null : _salvarMatricula,
-                  icon: Icon(Icons.save, color: Colors.white),
-                  label: Text(widget.docId == null ? "Salvar Matrícula" : "Atualizar Dados", style: TextStyle(color: Colors.white)),
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.orange, padding: EdgeInsets.symmetric(horizontal: 40, vertical: 20)),
-                )),
-                SizedBox(height: 50),
-              ],
+                  const SizedBox(height: 20),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: TextField(controller: _obsController, maxLines: 3, decoration: const InputDecoration(labelText: "Observações")),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -403,19 +451,43 @@ class _CadastroScreenState extends State<CadastroScreen> {
     );
   }
 
+  // Campos lado a lado em telas largas, empilhados no celular
+  Widget _linha(List<(int, Widget)> campos) {
+    return LayoutBuilder(builder: (context, limites) {
+      if (limites.maxWidth < 600) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < campos.length; i++) ...[if (i > 0) const SizedBox(height: 16), campos[i].$2],
+          ],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < campos.length; i++) ...[
+            if (i > 0) const SizedBox(width: 20),
+            Expanded(flex: campos[i].$1, child: campos[i].$2),
+          ],
+        ],
+      );
+    });
+  }
+
   // WIDGETS AUXILIARES E FORMATTER IGUAIS AO ANTERIOR
   Widget _buildSectionCard(String title, IconData icon, Widget child) {
-    return Container(
-      padding: EdgeInsets.all(25),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 10)]),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [Icon(icon, color: Colors.orange), SizedBox(width: 10), Text(title, style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold, fontSize: 18))]),
-        Divider(), child
-      ]),
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [Icon(icon, color: Cores.laranjaBotao), const SizedBox(width: 10), Expanded(child: Text(title, style: const TextStyle(color: Cores.azul, fontWeight: FontWeight.bold, fontSize: 18)))]),
+          const Divider(height: 24), child
+        ]),
+      ),
     );
   }
 
-  Widget _buildInput(String label, TextEditingController c, {MaskTextInputFormatter? mask, TextInputFormatter? customFormatter, IconData? suffix, Function(String)? onChanged, bool readOnly = false}) {
+  Widget _buildInput(String label, TextEditingController c, {MaskTextInputFormatter? mask, TextInputFormatter? customFormatter, IconData? suffix, Function(String)? onChanged, bool readOnly = false, String? erro}) {
     List<TextInputFormatter> formatters = [];
     if (mask != null) formatters.add(mask);
     if (customFormatter != null) formatters.add(customFormatter);
@@ -424,7 +496,7 @@ class _CadastroScreenState extends State<CadastroScreen> {
       SizedBox(height: 5),
       TextField(
         controller: c, inputFormatters: formatters, onChanged: onChanged, readOnly: readOnly,
-        decoration: InputDecoration(suffixIcon: suffix != null ? Icon(suffix) : null, filled: true, fillColor: readOnly ? Colors.grey[200] : Colors.grey[50], border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 15)),
+        decoration: InputDecoration(suffixIcon: suffix != null ? Icon(suffix) : null, errorText: erro, fillColor: readOnly ? Colors.grey[200] : null, contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 15)),
       )
     ]);
   }
@@ -434,8 +506,8 @@ class _CadastroScreenState extends State<CadastroScreen> {
       Text(label, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.grey[700])),
       SizedBox(height: 5),
       DropdownButtonFormField<String>(
-        value: value, items: items.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: onChanged,
-        decoration: InputDecoration(filled: true, fillColor: Colors.grey[50], border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 15))
+        value: value, isExpanded: true, menuMaxHeight: 300, items: items.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: onChanged,
+        decoration: InputDecoration(contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 15))
       )
     ]);
   }

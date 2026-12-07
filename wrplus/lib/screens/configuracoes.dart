@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:url_launcher/url_launcher.dart'; // Para baixar
 import '../services/cloudinary.dart';
+import '../widgets/cabecalho.dart';
 
 class ConfiguracoesScreen extends StatefulWidget {
   @override
@@ -81,15 +82,17 @@ class _ConfiguracoesScreenState extends State<ConfiguracoesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text("Configurações"), backgroundColor: Color(0xFF1E40AF)),
-      body: Center(
+      body: Align(
+        alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: 800),
-          child: Padding(
-            padding: const EdgeInsets.all(30.0),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Cabecalho(titulo: "Configurações"),
+                SizedBox(height: 24),
                 Text("Documentos do Sistema", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
                 SizedBox(height: 20),
                 
@@ -125,11 +128,10 @@ class _ConfiguracoesScreenState extends State<ConfiguracoesScreen> {
                           ),
                         ),
 
-                      SizedBox(width: double.infinity, child: ElevatedButton.icon(
+                      SizedBox(width: double.infinity, child: FilledButton.icon(
                         onPressed: _isLoading ? null : _fazerUploadModelo,
                         icon: _isLoading ? Container(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white)) : Icon(Icons.upload_file),
                         label: Text(_isLoading ? "Enviando..." : "Carregar Novo Modelo (.docx)"),
-                        style: ElevatedButton.styleFrom(padding: EdgeInsets.all(20), backgroundColor: Colors.blue[800]),
                       ))
                     ],
                   ),
