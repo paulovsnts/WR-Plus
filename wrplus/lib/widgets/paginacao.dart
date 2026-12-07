@@ -37,6 +37,7 @@ class Paginacao extends StatelessWidget {
             value: porPagina,
             menuMaxHeight: 300,
             underline: const SizedBox(),
+            focusColor: Colors.transparent, // senão fica marcado depois de escolher
             items: [for (final n in opcoesPorPagina) DropdownMenuItem(value: n, child: Text("$n"))],
             onChanged: (n) => aoMudarPorPagina(n!),
           ),
